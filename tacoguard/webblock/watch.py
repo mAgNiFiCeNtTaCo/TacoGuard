@@ -25,7 +25,8 @@ you turn it on. A browser using its own secure DNS (DNS over HTTPS) bypasses Win
 its visits can't be seen here; status() says so when a browser's settings show it.
 
 Cost (measured 2026-11-26, this PC, Python 3.14; tests/test_webblock_watch.py measures it again):
-a full hosts block puts 100,000 names in the DNS cache (Windows loads hosts entries into it).
+until 0.4.4 a full hosts block put 100,000 names in the DNS cache (Windows loads hosts entries
+into it; that slowed Windows' start, so the block is 2,000 names at most now, see hosts.py).
 Walking a 100,000-entry list takes ~0.1 s (about 1 microsecond per name, plus Windows' own
 DnsFree); poll_once's own work is ~0.18 s the first time (every name hashed once against the
 hosts block) and ~8 ms afterwards when nothing is new (a set difference with the last look). The

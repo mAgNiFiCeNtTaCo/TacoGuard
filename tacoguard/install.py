@@ -402,6 +402,34 @@ def venv_python(root: Path, windowless: bool = False) -> Path:
     return Path(root) / "venv" / "Scripts" / ("pythonw.exe" if windowless else "python.exe")
 
 
+def venv_home(root: Path) -> str:
+    """The folder of the Python venv\\ was made from ("home" in pyvenv.cfg), or ""."""
+    try:
+        text = (Path(root) / "venv" / "pyvenv.cfg").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    return next((ln.split("=", 1)[1].strip() for ln in text.splitlines()
+                 if ln.split("=", 1)[0].strip().lower() == "home" and "=" in ln), "")
+
+
+def moves_to_setup_python(root: Path, base: str | None = None) -> bool:
+    """True when this install runs from Setup's own Python (root\\runtime) but venv\\ was made from
+    another one (a copy installed before Setup existed): venv\\ is then made again from runtime\\, so
+    TacoGuard keeps working when that other Python is removed. Never while the copy is running."""
+    root = Path(root)
+    base = base or getattr(sys, "_base_executable", None) or sys.executable
+
+    def same(p) -> str:              # long names (no 8.3 short forms like JOHNSM~1), one case
+        return os.path.normcase(os.path.realpath(p))
+    runtime = same(root / "runtime")
+    if same(os.path.dirname(base)) != runtime:
+        return False
+    home = venv_home(root)
+    if not home or same(home) == runtime:
+        return False
+    return not installed_copy_running(root)
+
+
 def version_env(root: Path, version: str) -> dict:
     """Environment for running one installed version: its folder first (and only) on PYTHONPATH."""
     env = dict(os.environ)
@@ -485,9 +513,12 @@ def installed_copy_running(root: Path | None = None) -> bool:
     """True when a TacoGuard process runs from this install folder (server, scan worker). This
     process and the ones that started it don't count."""
     import psutil
-    root = Path(root or install_root()).resolve()
-    venv = os.path.normcase(str(root / "venv"))
-    versions = os.path.normcase(str(root / "versions"))
+    root = Path(root or install_root())
+    # the folder in every spelling a command line can carry: long names and 8.3 short names (JOHNSM~1)
+    forms = {os.path.normcase(str(f)) for f in (root, root.resolve(), _short_path(root))}
+    venvs = {os.path.join(f, "venv") for f in forms}
+    versions = {os.path.join(f, "versions") for f in forms}
+    venv_long = os.path.normcase(os.path.realpath(root / "venv"))
     mine = _me_and_my_starters()
     for p in psutil.process_iter(["name", "pid"]):
         if p.info["pid"] in mine or not (p.info["name"] or "").lower().startswith("python"):
@@ -497,13 +528,29 @@ def installed_copy_running(root: Path | None = None) -> bool:
         except (psutil.Error, OSError):
             continue
         try:
-            cwd = os.path.normcase(p.cwd())
+            cwd = os.path.normcase(os.path.realpath(p.cwd()))
         except (psutil.Error, OSError):
             cwd = ""        # a hardened TacoGuard process (selfprotect.py) hides its folder
-        if cwd.startswith(versions) or venv in cmd or versions in cmd:
+        try:
+            exe = os.path.normcase(os.path.realpath(p.exe()))
+        except (psutil.Error, OSError):
+            exe = ""
+        if (exe.startswith(venv_long + os.sep) or any(cwd.startswith(v) for v in versions)
+                or any(v in cmd for v in venvs | versions)):
             if "tacoguard" in cmd:
                 return True
     return False
+
+
+def _short_path(path: Path) -> str:
+    """Windows' 8.3 short spelling of an existing folder (C:\\Users\\JOHNSM~1\\...), or the path itself."""
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(1024)
+        n = ctypes.windll.kernel32.GetShortPathNameW(str(path), buf, len(buf))
+        return buf.value if 0 < n < len(buf) else str(path)
+    except (AttributeError, OSError):
+        return str(path)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -781,6 +828,9 @@ def install(settings, project_root, shortcut: bool = False, *, deps: str = "pip"
         lock_file = root / LOCK_NAME
         old_lock = lock_file.read_text(encoding="utf-8") if lock_file.is_file() else ""
         py_ok = _python_works(venv_python(root))
+        if py_ok and moves_to_setup_python(root):
+            progress("Moving TacoGuard's own Python onto the Python that came with Setup ...")
+            py_ok = False
         if not (py_ok and same_lock(old_lock, lock)):
             if py_ok and installed_copy_running(root):
                 raise InstallError("TacoGuard is running from the installed copy. Close it (Quit on the "

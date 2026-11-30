@@ -33,6 +33,7 @@ META_NAME = "meta.json"
 CUSTOM_NAMESPACE = "custom"
 POLICY_PATH = Path(__file__).resolve().parents[1] / "data" / "yara_license_policy.json"
 SCAN_TIMEOUT_S = 60
+RELEASE_AFTER_BYTES = 8 * 1024**2      # a file this big read from disk: a new scanner afterwards
 DETAIL_MAX = 200
 
 _BLOCK_START = re.compile(r"(?m)^/\*\n \* YARA Rule Set\n")
@@ -360,6 +361,7 @@ class YaraDetector:
         self.yara_dir = Path(settings.yara_dir)
         self.timeout_s = timeout_s
         self._scanner: yara_x.Scanner | None = None
+        self._rules: yara_x.Rules | None = None
         self._sources: dict[str, dict] = {}       # namespace -> {"name", "license"}
         self._policy: dict = {}
         self._lock = threading.Lock()
@@ -414,18 +416,24 @@ class YaraDetector:
                                       "Press Get signatures to download them again.") from e
         self._sources = {e["namespace"]: {"name": e["name"], "license": e["license"]} for e in entries}
         self._policy = load_policy()
-        scanner = yara_x.Scanner(rules)
+        self._rules = rules
+        self._scanner = self._new_scanner()
+
+    def _new_scanner(self) -> yara_x.Scanner:
+        scanner = yara_x.Scanner(self._rules)
         scanner.set_timeout(self.timeout_s)
-        self._scanner = scanner
+        return scanner
 
     def scan(self, item: ScanItem) -> list[Finding]:
         if self._scanner is None:
             raise DetectorError("The YARA rules are not loaded.")
         with self._lock:
+            from_file = False
             try:
                 if item.data is not None:
                     results = self._scanner.scan(item.data)
                 elif item.path:
+                    from_file = True
                     results = self._scanner.scan_file(item.path)
                 else:
                     return []
@@ -435,7 +443,15 @@ class YaraDetector:
             except yara_x.ScanError as e:
                 why = str(e).rsplit(": ", 1)[-1]       # drop yara-x's "can not open `path`" prefix
                 raise DetectorError(f"The YARA check could not read this file ({why}).") from e
-        return [self._finding(rule, item.member) for rule in results.matching_rules]
+            found = [self._finding(rule, item.member) for rule in results.matching_rules]
+            # A scanner keeps the whole file it read last until its next scan (measured
+            # 2026-11-28: +230 MB private after a 224 MB program, back to normal with a new
+            # scanner, which takes 4 ms). The guard looked at its memory right after such a
+            # program and restarted itself every 2 minutes.
+            if from_file and self._rules is not None and (item.size or 0) >= RELEASE_AFTER_BYTES:
+                del results
+                self._scanner = self._new_scanner()
+        return found
 
     def _finding(self, rule, member: str) -> Finding:
         meta = {k: v for k, v in rule.metadata}
@@ -458,3 +474,4 @@ class YaraDetector:
 
     def close(self) -> None:
         self._scanner = None
+        self._rules = None

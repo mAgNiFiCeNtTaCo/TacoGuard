@@ -28,8 +28,10 @@ Built 2026-11-24 (notes from the build):
   engine thread (RealtimeChecker.call / check_path); load() opens detectors there.
 - Memory: a fresh guard holds ~84 MB private; ML feature code and YARA-X keep what they used (170-180
   MB after checking ~100 programs). After 30 s without checks the guard trims its working set and,
-  when it still holds over 115 MB, exits with EXIT_RECYCLE (75) at most once per 30 min; the page's
-  GuardSupervisor starts a fresh one at once (not counted as a crash).
+  when it still holds over 115 MB, exits with EXIT_RECYCLE (75) at most every 2 min, and every
+  restart soon after the last doubles that wait up to 60 min (no restart loops); the page's
+  GuardSupervisor starts a fresh one at once (not counted as a crash). YARA-X keeps the last file
+  it read from disk until its next scan: YaraDetector makes a new scanner after a big one.
 - RealtimeChecker.report(result, kind, extra) accepts extra keys title, level, note, data, dedupe;
   too-big files give an "info" event "Not checked (too big): ...".
 - Start-up entries of Microsoft-signed programs in Windows / Program Files are level "info".

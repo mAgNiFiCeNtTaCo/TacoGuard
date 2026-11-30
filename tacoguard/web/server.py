@@ -139,6 +139,12 @@ UPDATE_COMPONENTS = (("clamav_signatures", "ClamAV signatures"), ("yara_rules", 
 REJECTED_STATES = ("rejected",)      # "expired" (an out-of-date signed list) is calm: no banner
 OFFER_TTL_S = 60
 _VERSION_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$")
+
+
+def _version_key(text: str) -> tuple[int, ...]:
+    """"0.4.3" -> (0, 4, 3), like updates.updater.version_key."""
+    return tuple(int(x) for x in re.findall(r"\d+", str(text or "")))
+
 _ML_SCORE_RE = re.compile(r"score\s+(\d+(?:\.\d+)?)", re.I)
 
 
@@ -2622,19 +2628,37 @@ class Api:
         if not isinstance(version, str) or not _VERSION_RE.match(version):
             raise ApiError(400, "Say which version to install.")
         sm = self._selfupdate_for_click()
+        self._refresh_app_offer()
         offer = self.app._app_offer(sm, fresh=True)
         if not offer:
             raise ApiError(409, "There's no TacoGuard update waiting to be installed.")
+        newer = ""
         if offer["version"] != version:
-            raise ApiError(409, f"The update on offer is now TacoGuard {offer['version']}. Reload the page "
-                                "and try again.")
+            if _version_key(offer["version"]) <= _version_key(version):
+                raise ApiError(409, f"The update on offer is now TacoGuard {offer['version']}. Reload the "
+                                    "page and try again.")
+            # a newer release came out after the page showed this offer: one click installs the newest
+            newer = "A newer version came out since this page last checked. "
+            version = offer["version"]
         if not offer["can_install"]:
             raise ApiError(409, offer["message"] or "This update can't be installed yet.")
         if not self.app.start_app_action("update", lambda: self.app.call_selfupdate(sm.install_update, version)):
             raise ApiError(409, "TacoGuard is already installing an update. Wait for that to finish.")
-        return {"ok": True, "message": f"Installing TacoGuard {version}. The page restarts by itself in a "
-                                       "minute or so. If the new version doesn't start, TacoGuard goes back "
+        return {"ok": True, "message": f"{newer}Installing TacoGuard {version}. The page restarts by itself in "
+                                       "a minute or so. If the new version doesn't start, TacoGuard goes back "
                                        f"to {__version__} automatically."}
+
+    def _refresh_app_offer(self) -> None:
+        """Before installing: let the updater read the release once more, so a click never installs a
+        version an older check downloaded when a newer one is out. Any problem: the last offer stays."""
+        u = self.app.get_updater()
+        refresh = getattr(u, "refresh_app_offer", None) if u is not None else None
+        if not callable(refresh):
+            return
+        try:
+            refresh()
+        except Exception:
+            self.app.log.error("refresh_app_offer failed\n%s", traceback.format_exc())
 
     @route("POST", r"/api/app/rollback")
     def post_app_rollback(self, m, q, body):

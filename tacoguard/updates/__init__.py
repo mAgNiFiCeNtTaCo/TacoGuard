@@ -42,6 +42,8 @@ A "source" abstraction lets tests and the first install use a local folder with 
         start(on_start=True) -> None        background thread: check at start (if settings.auto_update)
                                             and every settings.update_interval_h hours; stop() ends it
         check_now(wait=False) -> None       one check of every component (one at a time, never two at once)
+        refresh_app_offer() -> bool         the "app" component only, right before a user-clicked app
+                                            update (False: a check is running or the release can't be read)
         status() -> dict                    {"checking": bool, "last_check": epoch, "next_check": epoch,
                                              "components": {name: {"version", "updated", "state",
                                              "message", "last_error"}}, "app_update": {...} | None}

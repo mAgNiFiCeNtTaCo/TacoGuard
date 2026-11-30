@@ -541,8 +541,8 @@ def _download(url: str, dest: Path, label: str) -> bytes:
 
 
 def _order_newest_first(new: list[str], new_hashes: array, prev_folder: Path) -> list[str]:
-    """Names not in the last list first (newest), then the rest in the last list's order. The
-    hosts file takes the first 100,000, so the newest sites get blocked first."""
+    """Names not in the last list first (newest), then the rest in the last list's order, so a
+    reader that takes only the start of the list (the hosts file, hosts.CAP) gets the newest."""
     prev_hashes, _ = _load_hashes(prev_folder)
     if prev_hashes is None or not len(prev_hashes):
         return new

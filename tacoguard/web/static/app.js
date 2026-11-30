@@ -1671,7 +1671,7 @@
       "Each line sends one bad website to 0.0.0.0 (nowhere). Lines that aren't TacoGuard's stay as they are."];
     if (helper.first_use) text.push(firstUseText(helper));
     text.push("If Microsoft Defender warns about the hosts file, follow what Defender says. TacoGuard tells you if its block was taken out. You can take the block out any time with Remove TacoGuard's block (Settings).");
-    const res = await confirmBox({ title: "Block these websites in every browser?", text: text, ok: "Continue" });
+    const res = await confirmBox({ title: "Block malware sites in every browser?", text: text, ok: "Continue" });
     if (!res.ok) return;
     const out = await api("/api/webblock/hosts", { action: "apply" });
     toast(out.message);

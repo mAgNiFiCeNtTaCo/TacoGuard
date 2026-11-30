@@ -1056,6 +1056,7 @@ def test_a_paused_program_is_never_paused_twice(settings, store, hub, canaries, 
     assert not procctl.is_suspended(ref)
     store.set_paused_state(row, "resumed")
     procctl.suspend(ref, own=set())                                 # paused by something else
+    assert _wait(lambda: procctl.is_suspended(ref), 5)              # Windows reports it a moment later
     s2 = dict(s)
     assert g._pause(s2, "again", g._own()) is None and s2["not_paused"]
     assert len(store.list_paused(("paused", "not_paused", "resumed", "gone"))) == 1

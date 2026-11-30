@@ -161,6 +161,11 @@ class Guard:
     # restarts whenever it is over the limit, at most every 2 min (~2 s of one core each time;
     # an 8-minute watch on this PC: 186 MB -> 87 MB, then 150 MB -> 86 MB; quiet page+guard ~113 MB).
     RECYCLE_MIN_GAP_S = 2 * 60
+    # A brake on restart loops (2026-11-28: one 224 MB program that every fresh guard read again
+    # had it restart every 2-4 minutes for half an hour). Each restart that comes soon after the
+    # last one doubles the wait (2, 4, 8 ... 60 min); a quiet stretch sets it back to 2 min.
+    RECYCLE_MAX_GAP_S = 60 * 60
+    RECYCLE_CALM_S = 30 * 60
     RECYCLE_LOOK_S = 60.0
     CATCH_UP_LIMIT = 500
     CATCH_UP_MAX_AGE_S = 7 * 86400
@@ -795,9 +800,17 @@ class Guard:
             last = float(self.store.get_meta("guard_recycled_at") or 0)
         except (TypeError, ValueError):
             last = 0.0
-        if time.time() - last < self.RECYCLE_MIN_GAP_S:
-            return False
         try:
+            streak = max(0, min(10, int(self.store.get_meta("guard_recycle_streak") or 0)))
+        except (TypeError, ValueError):
+            streak = 0
+        gap = min(self.RECYCLE_MAX_GAP_S, self.RECYCLE_MIN_GAP_S * 2 ** streak)
+        since = time.time() - last
+        if since < gap:
+            return False
+        streak = 0 if since >= max(self.RECYCLE_CALM_S, 2 * gap) else streak + 1
+        try:
+            self.store.set_meta("guard_recycle_streak", str(streak))
             self.store.set_meta("guard_recycled_at", str(time.time()))
         except Exception:
             return False

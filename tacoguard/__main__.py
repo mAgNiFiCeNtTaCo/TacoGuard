@@ -38,8 +38,9 @@ def _self_protect(settings) -> None:
 
 
 def hosts_command(settings, action: str, *, launcher=None, hosts_path=None, out=print) -> int:
-    """`python -m tacoguard hosts status|remove`. remove = one Windows admin prompt through
-    TacoGuard's hosts helper (webblock/hosts.py); status only reads. 0 = fine / done."""
+    """`python -m tacoguard hosts status|apply|remove`. apply (write or update the block) and
+    remove = one Windows admin prompt through TacoGuard's hosts helper (webblock/hosts.py);
+    status only reads. 0 = fine / done."""
     from .webblock import hosts
     if action == "status":
         p = hosts.plan(settings, hosts_path=hosts_path)
@@ -51,7 +52,8 @@ def hosts_command(settings, action: str, *, launcher=None, hosts_path=None, out=
             else "The hosts file has no TacoGuard block.")
         out(p["message"])
         return 0
-    res = hosts.remove_elevated(settings, launcher=launcher, hosts_path=hosts_path)
+    fn = hosts.apply_elevated if action == "apply" else hosts.remove_elevated
+    res = fn(settings, launcher=launcher, hosts_path=hosts_path)
     out(str(res))
     return 0 if getattr(res, "ok", False) else 1
 
@@ -96,8 +98,8 @@ def main(argv: list[str] | None = None) -> int:
     p_uninst.add_argument("--root", help="install folder (TacoGuard's Setup)")
     p_uninst.add_argument("--keep-files", action="store_true",
                           help="clean up but leave the files (TacoGuard's Setup uninstaller deletes them)")
-    p_hosts = sub.add_parser("hosts", help="TacoGuard's block in Windows' hosts file: status, or remove it")
-    p_hosts.add_argument("action", choices=("status", "remove"))
+    p_hosts = sub.add_parser("hosts", help="TacoGuard's block in Windows' hosts file: status, apply (write or update it), or remove it")
+    p_hosts.add_argument("action", choices=("status", "apply", "remove"))
     sub.add_parser("selftest", help="check that this copy of TacoGuard works (nothing is started)")
     sub.add_parser("version", help="print TacoGuard's version")
     args = ap.parse_args(argv)

@@ -11,7 +11,7 @@ How the admin step works (once installed, nothing it runs can be changed without
 rights; the install step itself copies the helper from your installed copy, so it is refused
 while the install check finds TacoGuard's own files changed, TGUARD-20261127-04):
   - The user-level side (this module) prepares the names in settings.webblock_dir\\hosts-list.txt
-    (malware sites first, your "never block" sites and protected names left out, at most 100,000,
+    (malware sites only, your "never block" sites and protected names left out, at most 2,000,
     one name per line) and passes its path and SHA-256.
   - Windows' own PowerShell (System32, from GetSystemDirectoryW) runs the fixed script
     hosts-helper.ps1 from "<Program Files>\\TacoGuard" (SHGetKnownFolderPath): only administrators
@@ -24,6 +24,16 @@ while the install check finds TacoGuard's own files changed, TGUARD-20261127-04)
     script's bytes and their SHA-256, creates "<Program Files>\\TacoGuard" (it inherits Program
     Files' admin-only rights), writes the script there and runs it.
   - Afterwards this side reads the hosts file itself (anyone may read it) to see what happened.
+
+Why only malware sites, and so few (2026-11-28): until 0.4.4 the block also took the newest
+phishing sites, up to 100,000 names. Windows' DNS service loads every hosts entry when it starts
+and whenever a network connection changes. Measured on the PC this was built on, the first restart
+with the 3.8 MB file: the DNS service used 720 seconds of processor time in its first 25 minutes
+and held 127 MB, and another program's network adapter needed over 9 minutes to come up. So the
+hosts file gets the malware-site list only (URLhaus, a few hundred names) and never more than CAP
+names. A block bigger than CAP (written by an older version) is "oversized": plan() says so and
+the next apply shrinks it. Phishing sites are left to the website watch (warnings) and to the
+browser's own protection.
 
 Test hooks: `launcher(exe, params, timeout) -> exit code` replaces the admin prompt; helper_dir()
 and packaged_script() are replaced so the tests run the real PowerShell (not elevated) on a copy of
@@ -48,8 +58,8 @@ from . import lists
 
 TIMEOUT_S = 5 * 60
 ERROR_CANCELLED = 1223
-CAP = 100_000
-SOURCES = ("urlhaus", "phishing")          # malware sites first when the cap is reached
+CAP = 2_000                                # a long hosts file slows Windows' start (see above)
+SOURCES = ("urlhaus",)                     # the lists that go in the hosts file, first one first
 BEGIN = "# BEGIN TacoGuard (do not edit this block)"
 END = "# END TacoGuard"
 NOTE_PREFIX = "# Added by TacoGuard"
@@ -73,8 +83,9 @@ _LINES_RX = re.compile(r"[^\r\n]*(?:\r\n|\n|\r)|[^\r\n]+\Z")
 CANCELLED_MSG = "Windows asked for permission and the answer was No, so the hosts file was not changed."
 TIMEOUT_MSG = ("The administrator step didn't finish within 5 minutes, so TacoGuard stopped waiting. The "
                "hosts file may not have changed; look at its status again in a minute.")
-NO_LISTS_MSG = ("There are no website lists yet, so there is nothing to block. TacoGuard downloads them "
-                "with the next update check.")
+NO_LISTS_MSG = ("There is no malware-site list yet, so there is nothing to put in the hosts file. That "
+                "list (URLhaus) needs your free abuse.ch key in Settings; TacoGuard downloads it with the "
+                "next update check.")
 NO_ANSWER_MSG = ("The administrator step ended, but the hosts file doesn't show the change. Look at the "
                  "hosts file status again in a minute.")
 BLOCKED_MSG = ("Windows or your antivirus (Microsoft Defender) did not let TacoGuard change the hosts "
@@ -425,9 +436,10 @@ def _save_applied(settings, data: dict) -> None:
 # ---- the plan ---------------------------------------------------------------------------------------
 def plan(settings, hosts_path=None) -> dict:
     """{"ready", "domains", "malware", "phishing", "phishing_total", "capped", "cap", "size_bytes",
-    "sha256", "applied": {...} | None, "block": {...}, "current", "changed_by_other", "offer_due",
-    "offer_remove", "helper": {"state", "dir", "first_use"}, "message", "hosts_path"}. Reads small
-    files and the hosts file; never raises."""
+    "sha256", "applied": {...} | None, "block": {...}, "current", "changed_by_other", "oversized",
+    "offer_due", "offer_remove", "helper": {"state", "dir", "first_use"}, "message", "hosts_path"}.
+    "oversized": the block in the file has more than CAP names (an older version wrote it), which
+    slows Windows' start. Reads small files and the hosts file; never raises."""
     hosts = Path(hosts_path) if hosts_path is not None else default_hosts_path()
     ready = _ready_sources(settings)
     try:
@@ -440,7 +452,10 @@ def plan(settings, hosts_path=None) -> dict:
     block = read_block(hosts)
     changed_by_other = False
     message = ""
-    if applied and applied.get("present") and block["readable"]:
+    # more names than this version ever writes: an older version's block, to be shrunk whatever
+    # else happened to it
+    oversized = bool(block["present"] and block["count"] > CAP)
+    if applied and applied.get("present") and block["readable"] and not oversized:
         if not block["present"]:
             changed_by_other = True
             message = ("TacoGuard's block was taken out of the hosts file by another program or by hand "
@@ -450,6 +465,11 @@ def plan(settings, hosts_path=None) -> dict:
             message = ("TacoGuard's block in the hosts file was changed by another program or by hand. "
                        "TacoGuard didn't change it back.")
     current = bool(block["present"] and total and block["sha256"] == prep["sha256"] and not changed_by_other)
+    if oversized:
+        message = (f"The hosts file still holds {block['count']:,} websites from an earlier TacoGuard "
+                   "version. A list that long makes Windows slow to get on the network after a restart. ")
+        message += (f"One admin prompt shrinks it to the malware-site list ({total:,} website{'' if total == 1 else 's'})."
+                    if total and not prep_error else "One admin prompt takes it out.")
     if not message:
         if prep_error:
             message = prep_error
@@ -459,10 +479,10 @@ def plan(settings, hosts_path=None) -> dict:
         elif current:
             message = f"The hosts file blocks {block['count']:,} websites and is up to date."
         elif block["present"]:
-            message = (f"The hosts file blocks {block['count']:,} websites; newer lists are ready "
+            message = (f"The hosts file blocks {block['count']:,} websites; a newer list is ready "
                        f"({total:,} websites, one admin prompt updates it).")
         else:
-            message = (f"The hosts file doesn't block these sites yet. Turning it on adds {total:,} "
+            message = (f"The hosts file doesn't block malware sites yet. Turning it on adds {total:,} "
                        "websites (one admin prompt).")
     if block["damaged"]:
         message += " The block's end line was missing; the next update repairs it."
@@ -470,10 +490,12 @@ def plan(settings, hosts_path=None) -> dict:
         message += " Windows didn't let TacoGuard read the hosts file."
     every = max(1, int(getattr(settings, "webblock_hosts_every_days", 7) or 7))
     last_time = float((applied or {}).get("time") or 0)
+    # an oversized block is offered at once, not at the weekly time
     offer_due = bool(getattr(settings, "webblock_hosts", False) and total and not current
-                     and not changed_by_other and time.time() - last_time >= every * 86400)
+                     and not changed_by_other and (oversized or time.time() - last_time >= every * 86400))
     offer_remove = bool(block["present"] and (not getattr(settings, "webblock_enabled", True)
-                                              or not getattr(settings, "webblock_hosts", False)))
+                                              or not getattr(settings, "webblock_hosts", False)
+                                              or (oversized and not total)))
     try:
         state, hdir = helper_state(), str(helper_dir())
     except Exception:
@@ -483,7 +505,8 @@ def plan(settings, hosts_path=None) -> dict:
             "phishing": int(prep["counts"].get("phishing", 0)), "phishing_total": int(ready.get("phishing", 0)),
             "capped": sum(ready.values()) > CAP, "cap": CAP, "size_bytes": total * 30,
             "sha256": prep["sha256"], "applied": applied, "block": block, "current": current,
-            "changed_by_other": changed_by_other, "offer_due": offer_due, "offer_remove": offer_remove,
+            "changed_by_other": changed_by_other, "oversized": oversized, "offer_due": offer_due,
+            "offer_remove": offer_remove,
             "helper": {"state": state, "dir": hdir, "first_use": state != "current"},
             "message": message, "hosts_path": str(hosts)}
 

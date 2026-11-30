@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tacoguard"
-version = "0.4.3"
+version = "0.4.5"
 description = "A second-opinion malware scanner for Windows that works next to Microsoft Defender."
 readme = "README.md"
 license = "Apache-2.0"
@@ -38,4 +38,5 @@ addopts = "-q"
 markers = [
     "clamav: needs the real ClamAV program (skipped when it is not set up)",
     "slow: takes more than a few seconds",
+    "real_sources: hosts-block tests that run with the real list choice (malware sites only)",
 ]

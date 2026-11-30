@@ -281,6 +281,30 @@ def test_file_on_disk_with_a_path_over_260_characters(settings, tmp_path):
         det.scan(ScanItem(display="gone", path=deep + "\\missing.bin"))
 
 
+def test_a_big_file_from_disk_gets_a_new_scanner_afterwards(settings, tmp_path, monkeypatch):
+    """YARA-X keeps the last file it read until the next scan (2026-11-28: 230 MB held after a
+    224 MB program, which had the guard restart itself in a loop)."""
+    monkeypatch.setattr(Y, "RELEASE_AFTER_BYTES", 1000)
+    _custom(settings)
+    det = Y.YaraDetector(settings)
+    det.open()
+    small, big = tmp_path / "small.bin", tmp_path / "big.bin"
+    small.write_bytes(samples.sample_bytes())
+    big.write_bytes(samples.sample_bytes() + b"\0" * 5000)
+    first = det._scanner
+    assert det.scan(ScanItem(display="s", path=str(small), size=small.stat().st_size))
+    assert det._scanner is first                       # small files and memory scans keep it
+    assert det.scan(ScanItem(display="m", data=big.read_bytes(), size=big.stat().st_size))
+    assert det._scanner is first
+    found = det.scan(ScanItem(display="b", path=str(big), size=big.stat().st_size))
+    assert [f.rule for f in found] == ["TacoGuard_Test_Harmless_Sample"]
+    assert det._scanner is not first
+    again = det.scan(ScanItem(display="s", path=str(small), size=small.stat().st_size))
+    assert [f.rule for f in again] == ["TacoGuard_Test_Harmless_Sample"]    # the new one works
+    det.close()
+    assert det._scanner is None and det._rules is None
+
+
 def test_broken_custom_file_is_skipped_with_a_note(settings):
     _custom(settings)
     _custom(settings, "rule broken { condition: nope( }", name="broken.yar")

@@ -264,6 +264,34 @@ def test_cli_root_is_the_normal_folder_only_without_the_test_variable(tmp_path, 
     assert _chosen_root(str(normal)) == normal.resolve()
 
 
+def test_setup_moves_an_old_copy_onto_its_own_python(tmp_path, monkeypatch):
+    root = tmp_path / "TacoGuard"
+    (root / "venv").mkdir(parents=True)
+    (root / "runtime").mkdir()
+    setup_python = str(root / "runtime" / "python.exe")
+    other = str(tmp_path / "Python314")
+    (root / "venv" / "pyvenv.cfg").write_text(f"home = {other}\ninclude-system-site-packages = false\n",
+                                              encoding="utf-8")
+    monkeypatch.setattr(inst, "installed_copy_running", lambda r=None: False)
+    assert inst.venv_home(root) == other
+    assert inst.moves_to_setup_python(root, setup_python) is True        # made before Setup: moved
+    assert inst.moves_to_setup_python(root, other + "\\python.exe") is False   # not run by Setup
+    monkeypatch.setattr(inst, "installed_copy_running", lambda r=None: True)
+    assert inst.moves_to_setup_python(root, setup_python) is False       # running: left alone
+    monkeypatch.setattr(inst, "installed_copy_running", lambda r=None: False)
+    (root / "venv" / "pyvenv.cfg").write_text(f"home = {root / 'runtime'}\n", encoding="utf-8")
+    assert inst.moves_to_setup_python(root, setup_python) is False       # already on Setup's Python
+    (root / "venv" / "pyvenv.cfg").unlink()
+    assert inst.venv_home(root) == "" and inst.moves_to_setup_python(root, setup_python) is False
+
+
+def test_short_path_names_the_same_folder(tmp_path):
+    short = inst._short_path(tmp_path)
+    assert os.path.isdir(short)
+    assert os.path.normcase(os.path.realpath(short)) == os.path.normcase(os.path.realpath(tmp_path))
+    assert inst._short_path(tmp_path / "not-there") == str(tmp_path / "not-there")
+
+
 def test_install_step_arguments():
     import importlib.util
     spec = importlib.util.spec_from_file_location("install_step", ROOT / "tools" / "install_step.py")

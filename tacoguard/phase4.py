@@ -53,7 +53,7 @@ pastes their own free abuse.ch key (auth.abuse.ch, not-for-profit use; its data 
                first use / after an update, a short -EncodedCommand installer puts it there first)
                with -List <webblock_dir\\hosts-list.txt> -Sha256 <hex>. The script re-checks the list
                (size, checksum, every line), keeps everything outside the block byte for byte, keeps a
-               copy of the original once (hosts.tacoguard-original), caps the block (100,000 domains),
+               copy of the original once (hosts.tacoguard-original), caps the block (hosts.CAP = 2,000 names, malware sites only: a long hosts file slows Windows' start),
                flushes the DNS cache, writes nothing in the data folder and answers only by exit code.
                remove_elevated(settings, cleanup=False) -> Outcome takes the block out (cleanup: also
                the helper, for uninstall). Never runs without a user click (or the weekly offer the

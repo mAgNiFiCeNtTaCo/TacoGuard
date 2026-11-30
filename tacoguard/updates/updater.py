@@ -293,6 +293,28 @@ class Updater:
             return
         threading.Thread(target=self._thread_check, name="tacoguard-update-check", daemon=True).start()
 
+    def refresh_app_offer(self) -> bool:
+        """Right before a user-clicked app update: read TacoGuard's release once more (targets.json,
+        plus the new app package when there is one), so the click installs the newest version and not
+        one an older check downloaded. Only the "app" component is looked at. False when a check is
+        already running or the release could not be read; the offer from the last check stays."""
+        if not self._check_lock.acquire(blocking=False):
+            return False
+        try:
+            if not self._recovered:
+                self.recover()
+            try:
+                targets = self._verified_targets()
+            except Exception as e:
+                log(self.settings, f"app offer refresh: the release could not be read ({_plain(e)}); "
+                                   "the offer from the last check stays")
+                return False
+            self._guard("app", self._check_app, targets)
+            return True
+        finally:
+            self._save_status()
+            self._check_lock.release()
+
     def status(self) -> dict:
         try:
             with self._lock:

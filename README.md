@@ -77,15 +77,19 @@ Alerts also show as Windows notifications when notifications are switched on in 
   you add your own free abuse.ch key in Settings, URLhaus's list of sites that spread malware.
 - **Blocking in every browser:** press **Block in every browser** and Windows asks for administrator
   permission. TacoGuard then writes its own marked section into Windows' `hosts` file, which sends
-  each bad site to nowhere (0.0.0.0). The first time, the prompt shows "Windows PowerShell": TacoGuard
+  each listed malware site (URLhaus) to nowhere (0.0.0.0). The long phishing list stays out of the
+  hosts file, and the section never has more than 2,000 lines: a hosts file with 100,000 lines made
+  Windows slow to get on the network after a restart. The first time, the prompt shows "Windows PowerShell": TacoGuard
   installs a small helper into `C:\Program Files\TacoGuard`, a folder only administrators can change,
   and later updates run that helper (one prompt, at most once a week, or when you click). Lines in
   the hosts file that aren't TacoGuard's stay as they are, and you can take the block out any time
-  (Settings, or `python -m tacoguard hosts remove`). Sites you trust go on the "never block" list.
+  (Settings, or `python -m tacoguard hosts remove`). A long section written by a version before
+  0.4.5 is pointed out on the page; one click (and one prompt) shrinks it. Sites you trust go on the "never block" list.
 - **Noticing:** where Windows lets a normal account read its list of recently looked-up sites,
   TacoGuard also tells you when your PC looked up a listed site. It never pauses a program for that:
   other sites can share the same address. (Some Windows versions keep that list for administrators;
-  then blocking in the hosts file is what protects you.)
+  there TacoGuard can't notice visits, and your browser's own phishing protection is what covers
+  phishing sites.)
 
 ### More
 

@@ -164,6 +164,30 @@ def test_app_update_is_only_recorded(settings, store, release, offline):
     assert U.available_app(settings)["sha256"] == info["sha256"]
 
 
+def test_refresh_before_a_click_finds_a_newer_app(settings, store, release, offline):
+    release.add("tacoguard-9.9.9.zip", b"older app", "app", "9.9.9")
+    release.publish()
+    up = make_updater(settings, store, release)
+    up.check_now(wait=True)
+    assert U.available_app(settings)["version"] == "9.9.9"
+    clam_before = up.status()["components"]["clamav_signatures"]
+    release.files.clear()
+    release.add("tacoguard-9.9.10.zip", b"newer app", "app", "9.9.10")
+    release.publish()
+    assert up.refresh_app_offer() is True
+    info = U.available_app(settings)                              # what the click reads (status.json)
+    assert info["version"] == "9.9.10" and Path(info["file"]).read_bytes() == b"newer app"
+    assert not (Path(settings.updates_dir) / "app" / "9.9.9.zip").exists()
+    assert up.status()["components"]["clamav_signatures"] == clam_before   # only the app was looked at
+    # the release can't be read: the offer stays
+    (release.folder / "targets.json").unlink()
+    assert up.refresh_app_offer() is False
+    assert U.available_app(settings)["version"] == "9.9.10"
+    # a check already running: no second one
+    with up._check_lock:
+        assert up.refresh_app_offer() is False
+
+
 def test_rejected_update_list_changes_nothing(settings, store, release, offline):
     publish_ml(release, "1.0")
     make_updater(settings, store, release).check_now(wait=True)

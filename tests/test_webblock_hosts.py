@@ -40,6 +40,15 @@ def test_copy(hosts_file: Path) -> bytes:
 test_copy.__test__ = False          # a helper, not a test
 
 
+@pytest.fixture(autouse=True)
+def both_lists(request, monkeypatch):
+    """The real hosts block takes the malware-site list only (H.SOURCES, since 2026-11-28). The
+    tests of the machinery (helper, encodings, repair, offers) keep running it with two lists,
+    which is what they were written with; tests marked `real_sources` use the real setting."""
+    if "real_sources" not in request.keywords:
+        monkeypatch.setattr(H, "SOURCES", ("urlhaus", "phishing"))
+
+
 @pytest.fixture
 def hosts_file(tmp_path):
     p = tmp_path / "etc" / "hosts"
@@ -139,7 +148,7 @@ def test_first_use_installs_the_helper_then_apply_replace_remove(settings, hosts
     p = H.plan(settings, hosts_path=hosts_file)
     assert p["ready"] and p["domains"] == 3 and p["malware"] == 1 and not p["current"]
     assert p["helper"]["first_use"] and p["helper"]["state"] == "missing"
-    assert "doesn't block these sites yet" in p["message"]
+    assert "doesn't block malware sites yet" in p["message"]
     out = H.apply_elevated(settings, launcher=launcher, hosts_path=hosts_file)
     assert out.ok and out.code == "done"
     assert out == f"Blocked 3 websites in Windows' hosts file. TacoGuard's small hosts helper is now in {helper['dir']}."
@@ -285,7 +294,91 @@ def test_block_never_lists_protected_unusual_or_allowed_names(settings, hosts_fi
     # the allow list changes: the block is no longer what TacoGuard would write
     settings.webblock_allow = []
     p = H.plan(settings, hosts_path=hosts_file)
-    assert not p["current"] and p["domains"] == 3 and "newer lists are ready" in p["message"]
+    assert not p["current"] and p["domains"] == 3 and "a newer list is ready" in p["message"]
+
+
+# ---- what really goes in: malware sites only, and never a long list (2026-11-28) -----------------
+@pytest.mark.real_sources
+def test_only_malware_sites_go_in_the_hosts_file(settings, hosts_file, helper, launcher):
+    assert H.SOURCES == ("urlhaus",) and H.CAP <= 2000        # a long hosts file slows Windows' start
+    _lists(settings, phishing=[f"phish{i}.example" for i in range(30)], malware=("drop.example", "bad.example"))
+    p = H.plan(settings, hosts_path=hosts_file)
+    assert p["ready"] and p["domains"] == 2 and p["malware"] == 2 and p["phishing"] == 0
+    assert not p["capped"] and not p["oversized"]
+    out = H.apply_elevated(settings, launcher=launcher, hosts_path=hosts_file)
+    assert out.ok and out.startswith("Blocked 2 websites in Windows' hosts file.")
+    data = hosts_file.read_bytes()
+    assert _block_lines(data) == ["0.0.0.0 drop.example", "0.0.0.0 bad.example"]
+    assert b"phish" not in data and b"Phishing" not in data
+
+
+@pytest.mark.real_sources
+def test_without_the_malware_list_there_is_nothing_to_write(settings, hosts_file, helper):
+    _lists(settings, malware=())                                # only the phishing list (no abuse.ch key)
+    calls = []
+    out = H.apply_elevated(settings, launcher=lambda e, p, t: calls.append(p) or 0, hosts_path=hosts_file)
+    assert out == H.NO_LISTS_MSG and "abuse.ch key" in out and not calls
+    p = H.plan(settings, hosts_path=hosts_file)
+    assert not p["ready"] and p["message"] == H.NO_LISTS_MSG and hosts_file.read_bytes() == ORIGINAL
+
+
+def _old_big_block(settings, hosts_file, count):
+    """The hosts file and hosts-applied.json as a version before 0.4.5 left them."""
+    names = [f"phish{i}.example" for i in range(count)]
+    block = H.BEGIN + "\r\n" + H.NOTE_PREFIX + " 2026-11-26 from Phishing.Database and URLhaus.\r\n" + \
+        "".join(f"0.0.0.0 {n}\r\n" for n in names) + H.END + "\r\n"
+    hosts_file.write_bytes(ORIGINAL + b"127.0.0.1 my-own-line\r\n\r\n" + block.encode())
+    H._save_applied(settings, {"time": __import__("time").time(), "count": count,
+                               "sha256": H.names_sha256(names), "present": True})
+
+
+@pytest.mark.real_sources
+def test_an_old_long_block_is_called_out_and_shrunk(settings, hosts_file, helper, launcher, monkeypatch):
+    monkeypatch.setattr(H, "CAP", 20)
+    _lists(settings)
+    settings.webblock_hosts = True
+    _old_big_block(settings, hosts_file, 60)
+    p = H.plan(settings, hosts_path=hosts_file)
+    assert p["oversized"] and not p["current"] and not p["changed_by_other"]
+    assert "still holds 60 websites" in p["message"] and "slow" in p["message"]
+    assert "shrinks it to the malware-site list (1 website)" in p["message"]
+    assert p["offer_due"] and not p["offer_remove"]            # offered at once, not after a week
+    out = H.apply_elevated(settings, launcher=launcher, hosts_path=hosts_file)
+    assert out.ok and out.startswith("Blocked 1 websites")
+    data = hosts_file.read_bytes()
+    assert _block_lines(data) == ["0.0.0.0 drop.example"] and b"phish" not in data
+    assert b"127.0.0.1 my-own-line\r\n" in data and data.startswith(ORIGINAL)   # other lines untouched
+    p = H.plan(settings, hosts_path=hosts_file)
+    assert p["current"] and not p["oversized"] and "up to date" in p["message"]
+    # an old long block that something else also changed is still just "too long": it can be shrunk
+    _old_big_block(settings, hosts_file, 60)
+    hosts_file.write_bytes(hosts_file.read_bytes().replace(b"0.0.0.0 phish7.example\r\n", b""))
+    p = H.plan(settings, hosts_path=hosts_file)
+    assert p["oversized"] and not p["changed_by_other"] and p["block"]["count"] == 59
+
+
+@pytest.mark.real_sources
+def test_an_old_long_block_without_a_malware_list_is_offered_for_removal(settings, hosts_file, helper,
+                                                                         launcher, monkeypatch):
+    monkeypatch.setattr(H, "CAP", 20)
+    _lists(settings, malware=())
+    settings.webblock_hosts = True
+    _old_big_block(settings, hosts_file, 60)
+    p = H.plan(settings, hosts_path=hosts_file)
+    assert p["oversized"] and p["offer_remove"] and not p["offer_due"]
+    assert "One admin prompt takes it out." in p["message"]
+    assert H.remove_elevated(settings, launcher=launcher, hosts_path=hosts_file).ok
+    data = hosts_file.read_bytes()
+    assert H.BEGIN.encode() not in data and b"127.0.0.1 my-own-line\r\n" in data
+    assert not H.plan(settings, hosts_path=hosts_file)["oversized"]
+
+
+@pytest.mark.real_sources
+def test_prepare_stops_at_the_cap(settings, monkeypatch):
+    monkeypatch.setattr(H, "CAP", 5)
+    _lists(settings, malware=[f"drop{i}.example" for i in range(9)])
+    prep = H.prepare(settings)
+    assert prep["names"] == [f"drop{i}.example" for i in range(5)] and prep["counts"] == {"urlhaus": 5}
 
 
 # ---- the helper's own checks (run directly, not elevated, on the test copy) ----------------------
@@ -506,6 +599,12 @@ def test_hosts_command_status_and_remove(settings, hosts_file, helper, launcher)
     lines.clear()
     assert hosts_command(settings, "remove", launcher=launcher, hosts_path=hosts_file, out=lines.append) == 0
     assert lines == ["TacoGuard's block was taken out of the hosts file."]
+    lines.clear()
+    assert hosts_command(settings, "apply", launcher=launcher, hosts_path=hosts_file, out=lines.append) == 0
+    assert lines == ["Blocked 3 websites in Windows' hosts file."]
+    lines.clear()
+    assert hosts_command(settings, "apply", launcher=said_no, hosts_path=hosts_file, out=lines.append) == 1
+    assert lines == [H.CANCELLED_MSG]
 
 
 def test_hosts_command_is_on_the_command_line():

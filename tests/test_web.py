@@ -1228,6 +1228,39 @@ def test_app_update_only_from_a_pending_offer(live, phase2):
     assert not live.thread.is_alive()
 
 
+def test_app_update_click_installs_the_newest_release(live, phase2):
+    sm = phase2.selfupdate
+    sm.offer = {"version": "0.2.0", "notes": ""}
+    live.get("/api/updates")
+    (u,) = FakeUpdater.instances
+    refreshed = []
+
+    def refresh():                      # the release got 0.2.1 after the page showed 0.2.0
+        refreshed.append(1)
+        sm.offer = {"version": "0.2.1", "notes": ""}
+        return True
+    u.refresh_app_offer = refresh
+    status, data = live.post("/api/app/update", {"version": "0.2.0"})
+    assert status == 200 and refreshed == [1]
+    assert data["message"].startswith("A newer version came out since this page last checked. Installing "
+                                      "TacoGuard 0.2.1.")
+    assert _wait(lambda: not live.app.app_action["running"]) and sm.installs == ["0.2.1"]
+
+
+def test_app_update_refresh_problem_keeps_the_offer(live, phase2):
+    sm = phase2.selfupdate
+    sm.offer = {"version": "0.2.0", "notes": ""}
+    live.get("/api/updates")
+    (u,) = FakeUpdater.instances
+
+    def broken():
+        raise RuntimeError("socket internals")
+    u.refresh_app_offer = broken
+    status, data = live.post("/api/app/update", {"version": "0.2.0"})
+    assert status == 200 and "socket" not in data["message"]
+    assert _wait(lambda: not live.app.app_action["running"]) and sm.installs == ["0.2.0"]
+
+
 def test_app_update_not_downloaded_yet_is_refused_plainly(live, phase2):
     sm = phase2.selfupdate
     sm.offer = {"version": "0.2.0", "notes": "", "can_install": False,

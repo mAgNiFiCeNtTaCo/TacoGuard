@@ -123,7 +123,7 @@ try {
         $block = [System.Text.StringBuilder]::new()
         [void]$block.Append($Begin).Append($nl)
         [void]$block.Append($Note).Append(' ').Append([DateTime]::Now.ToString('yyyy-MM-dd'))
-        [void]$block.Append(" from Phishing.Database and URLhaus. Remove it in TacoGuard's Settings, not by hand.").Append($nl)
+        [void]$block.Append(". Remove it in TacoGuard's Settings, not by hand.").Append($nl)
         foreach ($n in $names) { [void]$block.Append('0.0.0.0 ').Append($n).Append($nl) }
         [void]$block.Append($End).Append($nl)
         $blockText = $block.ToString()
