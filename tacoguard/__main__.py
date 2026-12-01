@@ -9,6 +9,7 @@
     python -m tacoguard hosts status|remove [--data DIR]                TacoGuard's hosts-file block
     python -m tacoguard selftest [--data DIR]                           check this copy works
     python -m tacoguard version                                         print the version
+    python -m tacoguard window [--port N] [--page-pid P]                TacoGuard's own window
 """
 from __future__ import annotations
 
@@ -100,6 +101,9 @@ def main(argv: list[str] | None = None) -> int:
                           help="clean up but leave the files (TacoGuard's Setup uninstaller deletes them)")
     p_hosts = sub.add_parser("hosts", help="TacoGuard's block in Windows' hosts file: status, apply (write or update it), or remove it")
     p_hosts.add_argument("action", choices=("status", "apply", "remove"))
+    p_win = sub.add_parser("window", help="TacoGuard's own window for the running page")
+    p_win.add_argument("--port", type=int)
+    p_win.add_argument("--page-pid", type=int)
     sub.add_parser("selftest", help="check that this copy of TacoGuard works (nothing is started)")
     sub.add_parser("version", help="print TacoGuard's version")
     args = ap.parse_args(argv)
@@ -115,6 +119,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "hosts":
         return hosts_command(load_settings(args.data), args.action)
+    if args.cmd == "window":                 # only a viewer: no data-folder work, no hardening
+        from . import appwindow
+        settings = load_settings(args.data)
+        return appwindow.run(settings, args.port or settings.port, args.page_pid)
     if args.cmd in ("install", "uninstall", "selftest"):
         from pathlib import Path
 

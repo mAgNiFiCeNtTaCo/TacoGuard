@@ -33,7 +33,7 @@ TRUST_REFRESH_S = 2.0
 
 def too_big_note(size: int, limit: int) -> str:
     return (f"Bigger than {walker.fmt_size(limit)} ({walker.fmt_size(size)}), the limit for checking new "
-            "files right away, so it was not checked. Scan it from the Scan tab to check it.")
+            "files right away, so it was not checked. Scan it from the Scan page to check it.")
 
 
 def event_title(result: FileResult) -> str:

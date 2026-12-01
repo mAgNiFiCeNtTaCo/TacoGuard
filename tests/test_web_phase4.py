@@ -729,3 +729,13 @@ def test_page_has_the_phase4_parts_and_stays_strict(live):
             "if its block was taken out.") in js
     assert '\\"Windows PowerShell\\"' in js and "webblock_pause_programs" not in js
     assert "an administrator still can" in js and "up to 4 hours" in js
+
+
+def test_app_window_setting_round_trip(live):
+    status, data = live.post("/api/settings", {"app_window": False})
+    assert status == 200, data
+    status, s = live.get("/api/settings")
+    assert s["app_window"] is False
+    status, data = live.post("/api/settings", {"app_window": "yes"})
+    assert status == 400
+    live.post("/api/settings", {"app_window": True})

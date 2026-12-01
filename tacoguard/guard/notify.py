@@ -69,11 +69,11 @@ $notifier.Show($toast)
 # only), "failed", "not registered".
 OFF_WORDS = {
     "off:DisabledForUser": "Windows notifications are turned off (Settings > System > Notifications), so "
-                           "TacoGuard's alerts only show on its Protection tab.",
+                           "TacoGuard's alerts only show on its Protection page.",
     "off:DisabledForApplication": "Notifications from TacoGuard are turned off in Windows Settings > System > "
-                                  "Notifications, so its alerts only show on its Protection tab.",
+                                  "Notifications, so its alerts only show on its Protection page.",
     "off:DisabledByGroupPolicy": "Notifications are turned off by your organisation's policy, so TacoGuard's "
-                                 "alerts only show on its Protection tab.",
+                                 "alerts only show on its Protection page.",
 }
 
 
@@ -191,7 +191,7 @@ class Notifier:
                 title, message, url = pending[0]
             else:
                 title = f"{pending[0][0]} and {len(pending) - 1} more"
-                message = "Open TacoGuard's Protection tab to see them all."
+                message = "Open TacoGuard's Protection page to see them all."
                 url = next((p[2] for p in reversed(pending) if p[2]), None)
             return self._show(title, message, url)
         except Exception:

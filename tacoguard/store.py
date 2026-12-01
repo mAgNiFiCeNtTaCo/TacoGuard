@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS cache (
 );
 
 -- ---- Phase 3: real-time protection (contract: tacoguard/guard/__init__.py) ----------------
-CREATE TABLE IF NOT EXISTS guard_events (   -- what the guard saw; the page's Protection tab
+CREATE TABLE IF NOT EXISTS guard_events (   -- what the guard saw; the page's Protection page
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     created REAL NOT NULL,
     kind TEXT NOT NULL,                 -- file|process|ransomware|persistence|guard

@@ -223,6 +223,7 @@ PHASE4_SWITCHES = {
     "webblock_hosts": "'Block in every browser (hosts file)'",
     "lookup_enabled": "'MalwareBazaar lookups'",
     "tray_enabled": "'TacoGuard icon in the taskbar'",
+    "app_window": "'Open TacoGuard in its own window'",
     "game_mode_auto": "'Game mode by itself'",
     "self_protection": "'Self-protection'",
 }
@@ -761,6 +762,22 @@ def list_drives() -> list[dict]:
     return out
 
 
+DRIVE_FIXED = 3
+
+
+def full_scan_targets() -> list[str]:
+    """What "Full scan" checks: this PC's own hard drives. USB sticks, DVDs and network drives are
+    left out (a stick gets its own scan when it is plugged in)."""
+    out = []
+    for d in list_drives():
+        try:
+            if ctypes.windll.kernel32.GetDriveTypeW(ctypes.c_wchar_p(d["path"])) == DRIVE_FIXED:
+                out.append(d["path"])
+        except (AttributeError, OSError):
+            continue
+    return out
+
+
 def browse(path: str) -> dict:
     path = (path or "").strip().strip('"')
     if not path:
@@ -1106,6 +1123,12 @@ class App:
 
     def close(self) -> None:
         self.stop_tray()
+        if self.manage_tray:          # serve() only: never a test's App, never another port's window
+            try:
+                from .. import appwindow
+                appwindow.close_window(self.port)
+            except Exception:
+                pass
         self.stop_phase5()
         try:
             self.gamemode.stop()
@@ -1136,7 +1159,7 @@ class App:
             if ids:
                 n = len(ids)
                 self.notes.append(f"{n} scan{'s were' if n > 1 else ' was'} cut off when TacoGuard last "
-                                  "closed. You can resume from the Scan tab.")
+                                  "closed. You can resume from the Scan page.")
         except NotImplementedError:
             self.notes.append("Could not look for scans cut off last time: the scan part of TacoGuard "
                               "is not finished yet.")
@@ -1590,7 +1613,7 @@ class App:
         return {k: ev.get(k) for k in ("id", "title", "message", "level", "kind", "state", "created")}
 
     def protection_view(self) -> dict:
-        """Everything the Protection tab shows. Programs paused by the guard that have closed in
+        """Everything the Protection page shows. Programs paused by the guard that have closed in
         the meantime are marked "gone" here (their event stays, with the file actions)."""
         events = self.with_lookups([_event_for_page(e)
                                     for e in self.store.list_guard_events(limit=PROTECTION_EVENTS)])
@@ -1724,8 +1747,11 @@ class App:
         if srv is not None:
             threading.Thread(target=srv.shutdown, name="tacoguard-quit", daemon=True).start()
 
-    def open_page(self) -> None:
-        webbrowser.open(f"http://127.0.0.1:{self.port}/")
+    def open_page(self) -> str:
+        """Tray, Start menu, serve(): TacoGuard's own window (appwindow.py), or the browser when
+        settings.app_window is off or the window can't be shown. Returns what happened."""
+        from .. import appwindow
+        return appwindow.open_window(self.settings, self.port, page_pid=os.getpid(), log=self.log)
 
     def pause_protection(self, seconds: float) -> float:
         until = phase4.pause_protection(self.store, seconds)
@@ -2528,7 +2554,7 @@ class App:
             message += " Real-time protection picks up the change within a few seconds."
         if "rollback_enabled" in changed5 and not self.settings.rollback_enabled:
             message += (" The safety copies made so far are kept; 'Remove all safety copies' on the "
-                        "Protection tab deletes them.")
+                        "Protection page deletes them.")
         if "browser_check" in changed5 and not self.settings.browser_check:
             try:
                 from ..webblock import browsercheck
@@ -2669,7 +2695,7 @@ class Api:
     @route("POST", r"/api/quit")
     def post_quit(self, m, q, body):
         self.app.quit()
-        return {"ok": True, "message": "TacoGuard's page is closing. You can close this tab."}
+        return {"ok": True, "message": "TacoGuard is stopping. Start it again from the Start menu."}
 
     # ---- scans ---------------------------------------------------------------------------
     @route("POST", r"/api/scan")
@@ -3014,7 +3040,7 @@ class Api:
             sha = (ev["sha256"] or "").lower()
             if not re.fullmatch(r"[0-9a-f]{64}", sha):
                 raise ApiError(400, "This file has no fingerprint (it couldn't be read), so it can't be trusted "
-                                    "by its fingerprint. Scan it again from the Scan tab first.")
+                                    "by its fingerprint. Scan it again from the Scan page first.")
             self.store.add_verdict(sha, ev["path"], "not_a_threat", ev["findings"])
             allow_id = allowlist.trust_hash(self.store, sha, "You said: not a threat", ev["path"])
             self.app.sync_learning()
@@ -3455,6 +3481,14 @@ class Api:
         job_id = jobs.start_scan(self.settings, self.store, targets)
         return {"ok": True, "job_id": job_id, "job": _job_for_page(self.store.get_job(job_id))}
 
+    @route("POST", r"/api/scan/full")
+    def post_scan_full(self, m, q, body):
+        targets = full_scan_targets()
+        if not targets:
+            raise ApiError(400, "No hard drives were found on this PC.")
+        job_id = jobs.start_scan(self.settings, self.store, targets)
+        return {"ok": True, "job_id": job_id, "job": _job_for_page(self.store.get_job(job_id))}
+
     @route("GET", r"/api/settings")
     def get_settings(self, m, q, body):
         return self.app.settings_view()
@@ -3835,7 +3869,8 @@ def serve(settings, open_browser: bool = True, guard: bool | None = None) -> int
         if is_tacoguard_at(port):
             print(f"TacoGuard is already running at {url}")
             if open_browser:
-                webbrowser.open(url)
+                from .. import appwindow
+                appwindow.open_window(settings, port)   # brings its window to the front, or opens one
             return 0
         print(f"Port {port} is already used by another program, so TacoGuard's page can't start.\n"
               f"Close that program, or start TacoGuard on another port: "
@@ -3854,7 +3889,7 @@ def serve(settings, open_browser: bool = True, guard: bool | None = None) -> int
     print(f"TacoGuard is running at {url}")
     print("Keep this window open while you use the page. Press Ctrl+C here to stop.")
     if open_browser:
-        threading.Timer(0.3, webbrowser.open, args=(url,)).start()
+        threading.Timer(0.3, app.open_page).start()
     try:
         httpd.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:

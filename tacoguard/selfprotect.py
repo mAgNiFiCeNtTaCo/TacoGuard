@@ -431,7 +431,7 @@ def can_open(pid: int, access: int) -> tuple[bool, int]:
 # ---- the installed copy's own files ---------------------------------------------------------------
 MANIFEST_NAME = "tacoguard-files.json"
 # code: Python, the page's own script/markup, and the hosts helper TacoGuard installs into Program Files
-CHECKED_SUFFIXES = (".py", ".pyw", ".js", ".html", ".ps1")
+CHECKED_SUFFIXES = (".py", ".pyw", ".js", ".html", ".ps1", ".dll")   # .dll: the app window's WebView2 loader
 SKIP_DIRS = {"__pycache__"}
 INSTALL_ALERT_KEY = "selfprotect_install_alert"
 INSTALL_ALERT_REPEAT_S = 24 * 3600

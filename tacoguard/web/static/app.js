@@ -5,6 +5,13 @@
   const TOKEN = document.querySelector('meta[name="tacoguard-token"]').content;
   const $ = (id) => document.getElementById(id);
   const VIEWS = ["home", "protection", "scan", "detections", "quarantine", "trusted", "settings"];
+  const TITLES = { home: "Home", protection: "Protection", scan: "Scan", detections: "Detections",
+                   quarantine: "Quarantine", trusted: "Trusted list", settings: "Settings" };
+  const SECTIONS = ["realtime", "scans", "web", "key", "updates", "app", "about"];
+  const OLD_ANCHORS = { more: "app" };     // links from before Settings had sections
+  // where #protection/<arg> and #home/<arg> scroll to
+  const SPOTS = { "protection/web": "card-web", "protection/copies": "prot-rollback", "protection/history": "prot-history-box",
+                  "protection/outdated": "prot-outdated", "home/updates": "card-updates" };
 
   const state = {
     view: "home", status: null, jobId: null, jobSig: "", targets: [], browsePath: "",
@@ -31,6 +38,53 @@
     return n;
   }
   function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); return n; }
+
+  // Line icons, drawn as SVG elements (never from an HTML string).
+  const ICONS = {
+    check: ["M5 12.5l4.5 4.5L19 7.5"],
+    shieldok: ["M12 3l7 3v5.5c0 4.4-3 8.1-7 9.5-4-1.4-7-5.1-7-9.5V6l7-3z", "M8.8 12.2l2.2 2.2 4.4-4.6"],
+    shieldwarn: ["M12 3l7 3v5.5c0 4.4-3 8.1-7 9.5-4-1.4-7-5.1-7-9.5V6l7-3z", "M12 8v5M12 16v.01"],
+    shieldoff: ["M12 3l7 3v5.5c0 4.4-3 8.1-7 9.5-4-1.4-7-5.1-7-9.5V6l7-3z", "M9.5 10v4.5M14.5 10v4.5"],
+    alert: ["M12 7v6M12 16.5v.01"],
+    scan: ["M11 4.5a6.5 6.5 0 110 13 6.5 6.5 0 010-13z", "M16 16l4.5 4.5"],
+    down: ["M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"],
+    globe: ["M12 3.5a8.5 8.5 0 110 17 8.5 8.5 0 010-17z", "M3.5 12h17"],
+    lock: ["M5 10h14v10H5z", "M8 10V7a4 4 0 018 0v3"],
+    usb: ["M9 3h6v6H9z", "M7 9h10v8a3 3 0 01-3 3h-4a3 3 0 01-3-3z"],
+    start: ["M5 12h14M13 6l6 6-6 6"],
+    dot: ["M12 11.5v1"],
+  };
+  function icon(name) {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    for (const d of ICONS[name] || ICONS.dot) {
+      const p = document.createElementNS(NS, "path");
+      p.setAttribute("d", d);
+      svg.appendChild(p);
+    }
+    return svg;
+  }
+  function ago(t) {
+    if (!t) return "";
+    const s = Math.max(0, Date.now() / 1000 - t);
+    if (s < 90) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 86400 * 2) return plural(Math.round(s / 3600), "hour") + " ago";
+    return plural(Math.round(s / 86400), "day") + " ago";
+  }
+  function fmtDay(t) {
+    if (!t) return "";
+    const d = new Date(t * 1000), now = new Date();
+    const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === now.toDateString()) return "Today, " + time;
+    const y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return "Yesterday, " + time;
+    const t2 = new Date(now); t2.setDate(now.getDate() + 1);
+    if (d.toDateString() === t2.toDateString()) return "Tomorrow, " + time;
+    return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) + ", " + time;
+  }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one + "s")); }
   function fmtBytes(b) {
     b = Number(b) || 0;
@@ -123,19 +177,43 @@
     if (name === "scan" && /^\d+$/.test(arg || "") && Number(arg) !== state.jobId) {
       state.jobId = Number(arg); state.jobSig = "";
     }
+    const changed = state.view !== name;
     state.view = name;
     for (const v of VIEWS) $("view-" + v).hidden = v !== name;
-    for (const a of document.querySelectorAll(".tabs a")) {
+    for (const a of document.querySelectorAll(".nav a")) {
       if (a.dataset.view === name) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     }
-    if (name === "home") scheduleDash(0);
-    if (name === "protection") { state.protSig = ""; if (state.prot) renderProtection(state.prot); scheduleProt(0); }
+    $("view-title").textContent = TITLES[name];
+    document.title = name === "home" ? "TacoGuard" : TITLES[name] + " - TacoGuard";
+    if (changed) $("main").scrollTop = 0;
+    if (name === "home" || name === "protection") scheduleDash(0);
+    if (name === "protection") { state.protSig = ""; if (state.prot) renderProtection(state.prot); scheduleProt(0); loadPhase5(); }
+    if (name === "home") loadPhase5();
     if (name === "scan") { loadQuick(); renderScan(true); }
     if (name === "detections") loadDetections();
     if (name === "quarantine") loadQuarantine();
     if (name === "trusted") loadTrusted();
-    if (name === "settings") { state.settingsAnchor = /^(web|key|more)$/.test(arg || "") ? arg : ""; loadSettings(); }
+    if (name === "settings") {
+      let sec = OLD_ANCHORS[arg] || arg;
+      if (!SECTIONS.includes(sec)) sec = state.section || "realtime";
+      showSection(sec);
+      if (changed) loadSettings();      // switching sections keeps what you typed in the others
+    }
+    const spot = SPOTS[name + "/" + (arg || "")];
+    if (spot) {
+      const target = $(spot);
+      if (target.tagName === "DETAILS") target.open = true;
+      setTimeout(() => target.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+    }
+  }
+  function showSection(sec) {
+    state.section = sec;
+    for (const s of document.querySelectorAll(".set-section")) s.hidden = s.dataset.section !== sec;
+    for (const a of document.querySelectorAll("#settings-nav a")) {
+      if (a.dataset.section === sec) a.setAttribute("aria-current", "true");
+      else a.removeAttribute("aria-current");
+    }
   }
   window.addEventListener("hashchange", () => showView(location.hash.slice(1)));
 
@@ -179,35 +257,6 @@
     for (const n of st.notes || []) notes.appendChild(el("p", { class: "banner info", text: n }));
 
     const c = st.counts || {};
-    const pr = st.protection || {};
-    const line = $("protection-line"), detail = $("protection-detail");
-    const card = $("card-protection");
-    card.className = "card";
-    $("protection-link").hidden = !c.open_detections;
-    $("protection-rt-link").hidden = !pr.attention;
-    // (the Protection card above shows the real-time summary itself)
-    const rtLine = $("protection-rt");
-    rtLine.className = "small";
-    rtLine.textContent = pr.attention
-      ? plural(pr.attention, "alert") + " from real-time protection " + (pr.attention === 1 ? "is" : "are") + " waiting for you."
-      : "";
-    if (c.open_malware) {
-      card.classList.add("is-bad");
-      line.textContent = "Malware found in " + plural(c.open_malware, "file") + ". You decide what to do with it.";
-      detail.textContent = c.open_suspicious ? plural(c.open_suspicious, "more file is", "more files are") + " suspicious." : "";
-    } else if (c.open_suspicious) {
-      card.classList.add("is-warn");
-      line.textContent = plural(c.open_suspicious, "suspicious file is", "suspicious files are") + " waiting for your decision.";
-      detail.textContent = "Suspicious means a weaker match. Many of these turn out to be safe.";
-    } else if ((st.active_jobs || []).length) {
-      line.textContent = "Scanning now.";
-      detail.textContent = "";
-    } else {
-      line.textContent = pr.attention ? "No scan results are waiting for you." : "Nothing is waiting for you.";
-      detail.textContent = pr.alive ? "Microsoft Defender stays your main always-on protection; TacoGuard is the second opinion next to it."
-        : "TacoGuard checks files when you ask. Microsoft Defender stays your always-on protection.";
-    }
-
     const df = st.defender || {};
     $("defender-line").textContent = df.message || "";
     $("defender-advice").textContent = df.advice || "";
@@ -221,24 +270,263 @@
     $("btn-setup").disabled = !!st.setup.running;
     renderUpdates(st.updates || {}, st);
 
-    const lb = clear($("lastscan-body"));
-    const j = (st.active_jobs || [])[0] || st.last_job;
-    if (!j) lb.appendChild(el("p", { class: "muted", text: "No scans yet." }));
-    else {
-      lb.appendChild(el("p", { class: "lead", text: (STATUS_WORDS[j.status] || j.status) + ": " + (j.short_targets || []).join(", ") }));
-      lb.appendChild(el("p", { class: "muted small", text: [fmtTime(j.finished || j.started || j.created), countsSummary(j.counts)].filter(Boolean).join(". ") }));
-      lb.appendChild(el("div", { class: "actions" }, el("button", { type: "button", class: "btn quiet", text: "View", onclick: () => openJob(j.id) })));
-    }
-
-    const q = st.quarantine || {};
-    $("quarantine-line").textContent = q.count ? plural(q.count, "file") + ", " + fmtBytes(q.bytes) : "Empty";
-    $("quarantine-note").textContent = q.message || "";
     $("data-dir").textContent = st.data_dir || "";
 
     const badge = $("badge-detections");
     badge.hidden = !c.open_detections;
     badge.textContent = c.open_detections || "";
     badge.className = "badge" + (c.open_malware ? " bad" : " warn");
+    renderSide(st);
+    renderOverview();
+  }
+
+  // ---- Home: status, tiles, activity, at a glance -----------------------------------------------------
+  // Drawn from what is loaded so far: /api/status (state.status), /api/dashboard (state.dash),
+  // /api/phase5 (state.p5) and /api/protection (state.prot). Each one calls this when it arrives.
+  function renderSide(st) {
+    $("side-version").textContent = "TacoGuard " + (st.version || "");
+    const app = (st.updates && st.updates.app) || {};
+    const side = $("side-update");
+    side.textContent = app.offer ? "Update available: " + app.offer.version : "";
+    side.className = app.offer ? "warn-text" : "";
+    const ho = clear($("home-offer"));
+    if (app.offer && app.installed && !(app.state && app.state.running)) {
+      ho.appendChild(el("div", { class: "banner mode" },
+        el("span", { text: "TacoGuard " + app.offer.version + " is available." }),
+        el("a", { class: "btn primary", href: "#home/updates", text: "See the update" })));
+    }
+  }
+
+  function heroState() {
+    const st = state.status || {}, d = state.dash || {};
+    const c = st.counts || {}, pr = st.protection || {};
+    const p = d.protection || {}, m = d.modes || st.modes || {};
+    const df = st.defender || {};
+    const detections = c.open_detections || 0, malware = c.open_malware || 0;
+    const alerts = pr.attention || 0;
+    const total = detections + alerts;
+    if (malware) {
+      return { cls: "bad", icon: "shieldwarn", title: "Malware found",
+        text: "TacoGuard found malware in " + plural(malware, "file") + ". It hasn't touched " + (malware === 1 ? "it" : "them") +
+          ": you decide whether to quarantine " + (malware === 1 ? "it" : "them") + ".",
+        go: "#detections", goLabel: "Review it" };
+    }
+    if (total) {
+      const bits = [];
+      if (detections) bits.push(plural(detections, "suspicious file") + " from a scan");
+      if (alerts) bits.push(plural(alerts, "alert") + " from real-time protection");
+      return { cls: "warn", icon: "shieldwarn", title: plural(total, "thing needs", "things need") + " you",
+        text: bits.join(" and ") + ". " + (detections ? "Suspicious means a weaker match: many turn out to be safe. " : "") +
+          "Nothing happens until you decide.",
+        go: detections ? "#detections" : "#protection", goLabel: "Review " + (total === 1 ? "it" : "them") };
+    }
+    if (m.paused_until) {
+      return { cls: "off", icon: "shieldoff", title: "Protection is paused",
+        text: "Real-time protection starts again by itself at " + fmtClock(m.paused_until) + ". Scans you start yourself still work, and Microsoft Defender keeps running.",
+        action: "resume", goLabel: "Resume now" };
+    }
+    const rtOn = pr.alive && (p.state === undefined || p.state === "on" || p.state === "warn");
+    if (!rtOn && (p.state || pr.state) === "starting") {
+      return { cls: "off", icon: "shieldoff", title: "Starting protection...",
+        text: "Real-time protection is starting. This takes a few seconds." };
+    }
+    if (!rtOn) {
+      const enabled = p.enabled !== false;
+      return { cls: enabled ? "warn" : "off", icon: "shieldoff",
+        title: enabled ? "Real-time protection isn't running" : "Real-time protection is off",
+        text: (p.summary || pr.summary || "") + " Microsoft Defender stays your always-on protection.",
+        go: enabled ? "#protection" : "#settings/realtime", goLabel: enabled ? "Open Protection" : "Turn it on" };
+    }
+    if (df.level === "warn" || df.level === "off") {
+      return { cls: "warn", icon: "shieldwarn", title: "Check Microsoft Defender",
+        text: [df.message, df.advice].filter(Boolean).join(" "), go: "#protection", goLabel: "Details" };
+    }
+    if (p.state === "warn" || p.state === "error") {
+      return { cls: "warn", icon: "shieldwarn", title: "Part of real-time protection needs a look",
+        text: p.summary || "", go: "#protection", goLabel: "Open Protection" };
+    }
+    return { cls: "ok", icon: "shieldok", title: "You're protected",
+      text: "Real-time protection is on and nothing needs you." +
+        (df.level === "ok" ? " Microsoft Defender is on as well, and TacoGuard is the second opinion next to it." : "") };
+  }
+
+  function renderOverview() {
+    const st = state.status;
+    if (!st || state.view !== "home") return;
+    const d = state.dash || {}, v = state.p5 || {};
+    // hero
+    const h = heroState();
+    $("card-status").className = "hero " + h.cls;
+    clear($("hero-icon")).appendChild(icon(h.icon));
+    $("hero-title").textContent = h.title;
+    $("hero-text").textContent = h.text;
+    const acts = $("hero-actions");
+    const old = acts.querySelector(".go");
+    if (old) old.remove();
+    const quick = $("btn-hero-quick");
+    const busy = !!(h.go || h.action);       // something to do first: its button, then only Quick scan
+    if (busy) {
+      const go = h.go ? el("a", { class: "btn primary go", href: h.go, text: h.goLabel })
+        : el("button", { type: "button", class: "btn primary go", text: h.goLabel, onclick: () => setPause(0) });
+      acts.insertBefore(go, acts.firstChild);
+      quick.className = "btn";
+    } else quick.className = "btn primary";
+    $("btn-hero-full").hidden = busy;
+    acts.querySelector('a[href="#scan"]').hidden = busy;
+    const scanning = (st.active_jobs || []).length > 0;
+    quick.disabled = scanning; $("btn-hero-full").disabled = scanning;
+    $("btn-quick").disabled = scanning; $("btn-full").disabled = scanning;
+
+    // facts
+    const fs = clear($("fact-scan"));
+    const active = (st.active_jobs || [])[0];
+    const j = st.last_job;
+    if (active) fs.append(el("a", { href: "#scan/" + active.id, text: "Scanning now" }));
+    else if (!j) fs.append("No scans yet");
+    else {
+      const cn = j.counts || {};
+      fs.append(fmtDay(j.finished || j.started || j.created), el("br"));
+      if (cn.malware) fs.append(el("span", { class: "bad-text", text: cn.malware + " malware" }));
+      else if (cn.suspicious) fs.append(el("span", { class: "warn-text", text: cn.suspicious + " suspicious" }));
+      else if (j.status === "done") fs.append(el("span", { class: "ok-text", text: "Nothing found" }));
+      else fs.append(STATUS_WORDS[j.status] || j.status);
+    }
+    const sigs = (d.updates && d.updates.signatures) || [];
+    const newest = Math.max(0, ...sigs.map((s) => Number(s.updated) || 0));
+    const missing = sigs.filter((s) => !s.ready).length;
+    $("fact-sigs").textContent = newest ? "Updated " + ago(newest) + (missing ? " (" + missing + " not set up)" : "")
+      : (sigs.length ? "Not downloaded yet" : "-");
+    const sch = v.schedule || {};
+    $("fact-next").textContent = sch.mode === "off" ? "Off" : (sch.next ? fmtDay(sch.next) : (v.schedule ? "Not planned" : "-"));
+    renderTiles(st, d, v);
+    renderFeed(st);
+    renderGlance(st, d, v);
+  }
+
+  function tile(id, iconCls, stateText, stateCls, big, sub) {
+    $(id).querySelector(".ic").className = "ic " + iconCls;
+    const s = $(id + "-state");
+    s.textContent = stateText; s.className = "state " + stateCls;
+    $(id + "-big").textContent = big;
+    $(id + "-sub").textContent = sub;
+  }
+  function renderTiles(st, d, v) {
+    const p = d.protection || {}, m = d.modes || {};
+    const parts = p.parts || [];
+    const on = parts.filter((x) => x.state === "on").length;
+    if (m.paused_until) tile("tile-rt", "warn", "Paused", "warn", "Paused", "until " + fmtClock(m.paused_until));
+    else if (st.protection && st.protection.alive && parts.length) {
+      // a part switched off in Settings (or that Windows doesn't allow) is no reason for amber
+      const broken = parts.some((x) => x.state === "error");
+      const starting = !broken && parts.some((x) => x.state === "starting");
+      if (starting) tile("tile-rt", "", "Starting", "", on + " of " + parts.length, "guard parts running");
+      else tile("tile-rt", broken ? "warn" : "ok", broken ? "Needs a look" : "On", broken ? "warn" : "ok", on + " of " + parts.length, "guard parts running");
+    } else tile("tile-rt", p.enabled === false ? "" : "warn", "Off", p.enabled === false ? "" : "warn", "Off",
+      p.enabled === false ? "switched off in Settings" : "not running");
+
+    const w = d.webblock || {};
+    if (!w.available || !w.enabled) tile("tile-web", "", "Off", "", "Off", w.enabled === false ? "switched off in Settings" : "not available");
+    else if (!w.total) tile("tile-web", "", "Waiting", "", "0", "lists come with the next update");
+    else {
+      const hp = (w.hosts && w.hosts.plan) || {};
+      const inHosts = Number((hp.block && hp.block.present && hp.block.count) || 0);
+      tile("tile-web", "ok", "On", "ok", Number(w.total).toLocaleString(), "bad websites known" +
+        (inHosts ? ", " + inHosts.toLocaleString() + " blocked in every browser" : ""));
+    }
+
+    const rb = v.rollback, bar = $("tile-rb-bar");
+    if (!rb) { tile("tile-rb", "", "", "", "-", ""); bar.hidden = true; }
+    else if (!rb.enabled) { tile("tile-rb", "", "Off", "", "Off", "switched off in Settings"); bar.hidden = true; }
+    else {
+      const u = rb.usage || {};
+      tile("tile-rb", rb.alarm ? "warn" : "ok", "On", rb.alarm ? "warn" : "ok", fmtBytes(u.bytes || 0),
+        "of " + fmtBytes(u.cap_bytes || 0) + (u.files ? ", " + plural(u.files, "file") : ", first copies being made"));
+      bar.hidden = false;
+      bar.firstChild.style.width = Math.min(100, Math.round((u.bytes || 0) * 100 / (u.cap_bytes || 1))) + "%";
+    }
+
+    const up = (st.updates) || {};
+    const app = up.app || {};
+    const bad = (up.components || []).some((c) => c.rejected || WARN_STATES.includes(c.state));
+    let stText = "Current", stCls = "ok";
+    if (up.checking) { stText = "Checking"; stCls = ""; }
+    else if (app.offer) { stText = "New version"; stCls = "warn"; }
+    else if (bad || (up.stale && up.stale.message)) { stText = "Needs a look"; stCls = "warn"; }
+    else if (!up.auto_update) { stText = "Manual"; stCls = ""; }
+    if (!up.available) tile("tile-up", "", "", "", "-", up.message || "not available in this copy");
+    else if (!up.last_check) tile("tile-up", stCls === "ok" ? "" : stCls, up.checking ? "Checking" : "", "", "Not yet", "checked for updates");
+    else tile("tile-up", stCls === "ok" ? "ok" : stCls, stText, stCls, ago(up.last_check).replace(/ ago$/, ""), "since the last check");
+  }
+
+  const FEED_LEVEL = { malware: "bad", suspicious: "warn", warning: "warn" };
+  function renderFeed(st) {
+    const items = [];
+    for (const e of (state.prot && state.prot.events) || []) {
+      const lvl = FEED_LEVEL[e.level] || "";
+      const done = e.action ? (ACTION_WORDS[e.action] || e.action) : (e.state === "resolved" ? "Handled" : "Waiting for you");
+      items.push({ t: e.created, cls: lvl, ic: lvl ? "alert" : (e.kind === "usb" ? "usb" : e.kind === "persistence" ? "start" : "check"),
+        title: e.title || e.short || "", sub: done, href: "#protection/history" });
+    }
+    for (const j of st.recent_jobs || []) {
+      if (!j.finished && !["running", "queued", "paused"].includes(j.status)) continue;
+      const cn = j.counts || {};
+      const found = (cn.malware || 0) + (cn.suspicious || 0);
+      const running = ["running", "queued"].includes(j.status);
+      const tg = j.short_targets || [];
+      const where = tg.length > 2 ? tg[0] + " and " + (tg.length - 1) + " more" : tg.join(", ");
+      items.push({ t: j.finished || j.started || j.created, cls: cn.malware ? "bad" : found ? "warn" : (j.status === "done" ? "ok" : ""),
+        ic: found ? "alert" : (running ? "scan" : "check"),
+        title: running ? "Scanning: " + where : "Scan " + (STATUS_WORDS[j.status] || j.status).toLowerCase() + ": " + where,
+        sub: countsSummary(cn) || "", href: "#scan/" + j.id });
+    }
+    const up = st.updates || {};
+    if (up.last_check) items.push({ t: up.last_check, cls: "", ic: "down", title: "Checked for updates",
+      sub: (up.check && up.check.error) || "Signatures, rules and TacoGuard itself", href: "#home/updates" });
+    items.sort((a, b) => b.t - a.t);
+    const ul = clear($("feed"));
+    for (const it of items.slice(0, 6)) {
+      ul.appendChild(el("li", {},
+        el("span", { class: "fi " + it.cls }, icon(it.ic)),
+        el("span", { class: "what" }, el("b", {}, el("a", { href: it.href, class: "plain", text: it.title, title: it.title })), el("small", { text: it.sub })),
+        el("time", { text: fmtClock(it.t) })));
+    }
+    if (!ul.firstChild) ul.appendChild(el("li", { class: "muted small", text: "Nothing yet. Scans, alerts and updates show up here." }));
+  }
+
+  function glanceRow(title, sub, pill) {
+    return el("li", {}, el("span", { class: "what", text: title }, el("small", { text: sub })), pill);
+  }
+  function renderGlance(st, d, v) {
+    const ul = clear($("glance"));
+    const df = st.defender || {};
+    const dfOk = df.level === "ok";
+    ul.appendChild(glanceRow("Microsoft Defender", df.level === "checking" || !df.level ? "Checking..." : (dfOk ? "Windows' own antivirus, on and up to date" : (df.message || "")),
+      el("span", { class: "pill " + (dfOk ? "" : df.level === "checking" || !df.level ? "off" : "warn"),
+        text: dfOk ? "On" : df.level === "checking" || !df.level ? "..." : "Check" })));
+    const gm = ((d.modes || st.modes || {}).game_mode) || {};
+    ul.appendChild(glanceRow("Game mode", gm.active ? (gm.manual ? "You switched it on" : "Started for " + (gm.reason || "a full-screen program"))
+      : (gm.auto ? "Starts by itself for full-screen games" : "Starts only when you switch it on"),
+      el("span", { class: "pill " + (gm.active ? "" : "off"), text: gm.active ? "On" : "Off" })));
+    const od = v.outdated || {}, last = od.last;
+    if (od.enabled || last) {
+      let sub = "Not checked yet", pill = el("span", { class: "pill off", text: "-" });
+      if (od.running) sub = "Checking...";
+      else if (last && last.state === "ok") {
+        const progs = last.programs || [], risky = progs.filter((x) => x.often_attacked).length;
+        sub = progs.length ? "Updates waiting for " + plural(progs.length, "program") + (risky ? ", " + risky + " to update soon" : "") : "All up to date";
+        pill = progs.length ? el("a", { class: "pill link", href: "#protection/outdated", text: "Review" }) : el("span", { class: "pill", text: "OK" });
+      } else if (last) sub = last.message || "The check could not be done";
+      ul.appendChild(glanceRow("Outdated programs", sub, pill));
+    }
+    const q = st.quarantine || {};
+    ul.appendChild(glanceRow("Quarantine", q.count ? plural(q.count, "file") + " locked away (" + fmtBytes(q.bytes) + ")" : "Locked away, can't run",
+      q.count ? el("a", { class: "pill link", href: "#quarantine", text: "Open" }) : el("span", { class: "pill off", text: "Empty" })));
+    const l = d.lookup || {};
+    if (l.available) {
+      const k = l.key || {};
+      ul.appendChild(glanceRow("abuse.ch lookups", !k.set ? "Add your free key for MalwareBazaar and URLhaus" : (l.enabled ? "Flagged files are looked up" : "Off in Settings"),
+        !k.set ? el("a", { class: "pill link", href: "#settings/key", text: "Add key" }) : el("span", { class: "pill " + (l.enabled ? "" : "off"), text: l.enabled ? "On" : "Off" })));
+    }
   }
 
   function renderSignatures(sig) {
@@ -765,7 +1053,7 @@
         (waiting ? open : handled).appendChild(resultCard(r, () => { loadDetections(); tick(); }));
         if (waiting) nOpen++; else nHandled++;
       }
-      if (!nOpen) open.appendChild(el("p", { class: "muted", text: "Nothing waiting." }));
+      if (!nOpen) open.appendChild(el("p", { class: "muted empty", text: "Nothing waiting." }));
       $("det-handled-count").textContent = nHandled;
     });
   }
@@ -819,7 +1107,7 @@
     await act(async () => {
       const d = await api("/api/allowlist");
       const box = clear($("trusted-list"));
-      if (!d.items.length) { box.appendChild(el("p", { class: "muted", text: "Your trusted list is empty." })); return; }
+      if (!d.items.length) { box.appendChild(el("p", { class: "muted empty", text: "Your trusted list is empty." })); return; }
       const ul = el("ul", { class: "trusted" });
       for (const it of d.items) {
         ul.appendChild(el("li", {},
@@ -831,7 +1119,7 @@
             const out = await api("/api/allowlist/" + it.id + "/remove", {}); toast(out.message); loadTrusted();
           }) })));
       }
-      box.appendChild(ul);
+      box.appendChild(el("div", { class: "panel" }, ul));
     });
   }
   function trustForm(formId, inputId, kind) {
@@ -857,6 +1145,8 @@
       fillPhase3(s);
       fillPhase4(s);
       fillPhase5(s);
+      fillForm($("sched-form"), s); syncSched();
+      fillForm($("abuse-form"), s);
       loadPhase5();
       loadWeb();
       renderSigners(s.signers || []);
@@ -882,13 +1172,54 @@
       for (const [k, v] of [["Data folder", s.data_dir], ["Quarantine", s.quarantine_dir], ["Logs", s.log_dir], ["Version", s.version]]) {
         paths.append(el("dt", { text: k }), el("dd", { class: "mono", text: v }));
       }
-      if (state.settingsAnchor) {
-        const panel = $("panel-" + state.settingsAnchor);
-        state.settingsAnchor = "";
-        if (panel) panel.scrollIntoView({ block: "start" });
-      }
+      state.settingsLoaded = true;
     });
   }
+
+  // The plain switch forms: a checkbox, select, number or one-per-line box per setting, named
+  // like the setting. data-num on a select sends a number; data-scale on a number multiplies.
+  function fillForm(f, s) {
+    for (const input of f.querySelectorAll("[name]")) {
+      const v = s[input.name];
+      if (v === undefined) continue;
+      if (input.type === "checkbox") input.checked = !!v;
+      else if (input.tagName === "TEXTAREA") input.value = (v || []).join("\n");
+      else if (input.type === "number") { const sc = Number(input.dataset.scale || 1); input.value = sc > 1 ? Math.round(v / sc) : v; }
+      else input.value = String(v);
+    }
+  }
+  function formBody(f, names) {
+    const body = {};
+    for (const input of f.querySelectorAll("[name]")) {
+      if (names && !names.includes(input.name)) continue;
+      if (input.type === "checkbox") body[input.name] = input.checked;
+      else if (input.tagName === "TEXTAREA") body[input.name] = input.value.split(/[\r\n,]+/).map((x) => x.trim()).filter(Boolean);
+      else if (input.type === "number") { if (input.value !== "") body[input.name] = Number(input.value) * Number(input.dataset.scale || 1); }
+      else if (input.tagName === "SELECT" && input.dataset.num) body[input.name] = Number(input.value);
+      else body[input.name] = input.value;
+    }
+    return body;
+  }
+  function plainForm(formId, msgId, after) {
+    $(formId).addEventListener("submit", (e) => {
+      e.preventDefault();
+      act(async () => {
+        const out = await api("/api/settings", formBody(e.target));
+        $(msgId).textContent = out.message;
+        fillForm(e.target, out.settings);
+        if (after) after(out);
+        tick();
+      });
+    });
+  }
+  function syncSched() {
+    const f = $("sched-form"), mode = f.elements.scheduled_scan.value;
+    f.elements.scheduled_scan_day.disabled = mode !== "weekly";
+    f.elements.scheduled_scan_hour.disabled = mode === "off";
+  }
+  $("sched-form").elements.scheduled_scan.addEventListener("change", syncSched);
+  plainForm("sched-form", "sched-msg", () => { syncSched(); loadPhase5(); });
+  plainForm("abuse-form", "abuse-msg", () => { loadPhase5(); scheduleDash(0); });
   function cellContent(text) {
     // links in the license table become real links (opened in a new tab); everything else is text
     const m = /^https:\/\/[^\s]+$/.exec(text);
@@ -1010,8 +1341,9 @@
   }
 
   $("btn-quit").addEventListener("click", () => act(async () => {
-    const res = await confirmBox({ title: "Stop TacoGuard's page?",
-      text: ["This page will stop working until you start TacoGuard again."], ok: "Stop the page" });
+    const res = await confirmBox({ title: "Stop TacoGuard?",
+      text: ["Real-time protection and this page stop until you start TacoGuard again from the Start menu.",
+        "Microsoft Defender keeps protecting your PC."], ok: "Stop TacoGuard" });
     if (!res.ok) return;
     const out = await api("/api/quit", {});
     clearTimeout(state.timer);
@@ -1027,6 +1359,7 @@
       const p = await api("/api/protection");
       state.prot = p;
       renderProtBadge(p);
+      renderOverview();
       if (state.view === "protection") {
         renderProtection(p);
         if (Date.now() - (state.p5At || 0) > 15000) loadPhase5();
@@ -1116,7 +1449,7 @@
     const rank = { malware: 0, warning: 1, suspicious: 2, info: 3 };
     const evs = (p.attention || []).slice().sort((a, b) => (rank[a.level] ?? 4) - (rank[b.level] ?? 4) || b.id - a.id);
     for (const e of evs) box.appendChild(eventCard(e));
-    if (!box.firstChild) box.appendChild(el("p", { class: "muted", text: "Nothing needs you right now." }));
+    if (!box.firstChild) box.appendChild(el("p", { class: "muted empty", text: "Nothing needs you right now." }));
   }
 
   function pausedCard(pr) {
@@ -1351,6 +1684,7 @@
     const box = clear($("modes"));
     state.modes = m || null;
     if (!m) return;
+    renderModeButtons(m);
     if (m.paused_until) {
       box.appendChild(el("div", { class: "banner warn mode" },
         el("span", { text: "Real-time protection is paused until " + fmtClock(m.paused_until) + ". Scans you start yourself still work." }),
@@ -1381,50 +1715,28 @@
   function scheduleDash(ms) { clearTimeout(state.dashTimer); state.dashTimer = setTimeout(dashTick, ms); }
   async function dashTick() {
     clearTimeout(state.dashTimer);
-    if (state.view !== "home") return;
+    const shown = () => state.view === "home" || state.view === "protection";
+    if (!shown()) return;
     try {
       const d = await api("/api/dashboard");
       state.dash = d;
       renderDashboard(d);
+      if (state.view === "home" && Date.now() - (state.p5At || 0) > 60000) loadPhase5();
     } catch (e) { /* offline banner is shown by api() */ }
     const hostsBusy = !!(state.dash && state.dash.webblock && state.dash.webblock.hosts &&
       state.dash.webblock.hosts.action && state.dash.webblock.hosts.action.running);
-    if (state.view === "home") scheduleDash(hostsBusy ? 2000 : document.visibilityState === "visible" ? 10000 : 60000);
+    if (shown()) scheduleDash(hostsBusy ? 2000 : document.visibilityState === "visible" ? 10000 : 60000);
   }
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && state.view === "home") scheduleDash(0);
+    if (document.visibilityState === "visible" && (state.view === "home" || state.view === "protection")) scheduleDash(0);
   });
 
   function renderDashboard(d) {
-    const p = d.protection || {}, m = d.modes || {}, gm = m.game_mode || {};
-    const paused = !!m.paused_until;
-    $("dash-summary").textContent = paused
-      ? "Real-time protection is paused until " + fmtClock(m.paused_until) + ". It starts again by itself then."
-      : (p.summary || "");
-    $("dash-dot").className = "dot " + (paused ? "none" : (GUARD_DOTS[p.state] || "none"));
+    const p = d.protection || {};
     const notes = [p.note, (d.tray || {}).note].filter(Boolean);
     $("dash-note").hidden = !notes.length;
     $("dash-note").textContent = notes.join(" ");
-    const ul = clear($("dash-parts"));
-    for (const part of p.parts || []) {
-      const on = part.state === "on" && !paused;
-      // long notes (e.g. Windows hides its DNS cache) stay on their own card; here a short word
-      const short = part.message && part.message.length <= 60 ? part.message
-        : (part.state === "off" && part.message ? "Off" : (PART_WORDS[part.state] || part.state));
-      ul.appendChild(el("li", { title: part.message || null },
-        el("span", { class: "dot " + (on ? "ok" : part.state === "error" ? "warn" : "none") }),
-        el("span", { text: part.label + ": " }),
-        el("span", { class: "muted", text: paused && part.state === "on" ? "Paused" : short })));
-    }
-    const pb = $("btn-pause");
-    pb.hidden = !p.enabled && !paused;
-    pb.textContent = paused ? "Resume now" : "Pause for 1 hour";
-    pb.className = "btn " + (paused ? "primary" : "quiet");
-    const gb = $("btn-game");
-    gb.textContent = gm.active ? "Turn off Game mode" : "Turn on Game mode (up to 4 hours)";
-    $("dash-game-note").textContent = gm.auto
-      ? "Game mode starts by itself during full-screen games and presentations."
-      : "Game mode starts only when you switch it on (you can change this in Settings).";
+    renderModeButtons(d.modes, p.enabled);
     const sp = d.self_protection || {};
     const selfBits = [];
     if (!sp.enabled) selfBits.push("Self-protection is off (Settings).");
@@ -1435,6 +1747,22 @@
     $("dash-self").textContent = selfBits.join(" ");
     renderWebCard(d.webblock || {});
     renderLookupCard(d.lookup || {});
+    renderOverview();
+  }
+  // The two buttons at the top right of every page.
+  function renderModeButtons(m, enabled) {
+    if (!m) return;
+    if (enabled === undefined) enabled = state.dash ? (state.dash.protection || {}).enabled !== false : true;
+    const paused = !!m.paused_until, gm = m.game_mode || {};
+    const pb = $("btn-pause");
+    pb.hidden = !enabled && !paused;
+    pb.querySelector("span").textContent = paused ? "Paused until " + fmtClock(m.paused_until) + ": resume" : "Pause for 1 hour";
+    pb.title = paused ? "Turn real-time protection back on now" : "Real-time protection stops for 1 hour, then starts again by itself";
+    pb.className = "pill-btn" + (paused ? " paused" : "");
+    const gb = $("btn-game");
+    gb.className = "pill-btn" + (gm.active ? " on" : "");
+    gb.querySelector("span").textContent = gm.active ? "Game mode on" : "Game mode";
+    gb.title = gm.active ? "Turn off Game mode" : "Turn on Game mode (up to 4 hours): scans and update checks wait, no pop-ups";
   }
   $("btn-pause").addEventListener("click", () => {
     const m = (state.dash && state.dash.modes) || state.modes || {};
@@ -1548,8 +1876,8 @@
   }
 
   // ---- Settings: website blocking, the abuse.ch key, the other Phase 4 switches --------------------
-  const P4_WEB = ["webblock_enabled", "webblock_phishing_list", "webblock_urlhaus_list"];
-  const P4_MORE = ["lookup_enabled", "tray_enabled", "game_mode_auto", "self_protection"];
+  const P4_WEB = ["webblock_enabled", "webblock_phishing_list", "webblock_urlhaus_list", "browser_check"];
+  const P4_MORE = ["tray_enabled", "app_window", "game_mode_auto", "self_protection"];
 
   function fillPhase4(s) {
     const w = $("web-form"), f = $("phase4-form");
@@ -1602,7 +1930,7 @@
     $("btn-key-remove").hidden = !k.set;
     $("key-input").disabled = !k.available;
     $("urlhaus-note").textContent = "Websites that spread malware, from abuse.ch. " +
-      (k.set ? "Uses your abuse.ch key." : "Needs your free abuse.ch key (below).");
+      (k.set ? "Uses your abuse.ch key." : "Needs your free abuse.ch key (Settings, abuse.ch).");
   }
   $("key-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -1715,32 +2043,22 @@
   $("btn-hosts-remove").addEventListener("click", () => removeHosts(loadWeb));
 
   // ---- Phase 5: safety copies, outdated programs, quick scan, their settings ----------------------
-  const P5_SWITCHES = ["behavior_watch", "rollback_enabled", "malware_hashes", "browser_check", "outdated_check"];
-  const P5_SELECTS = ["scheduled_scan", "scheduled_scan_day", "scheduled_scan_hour", "usb_scan"];
+  const P5_SWITCHES = ["behavior_watch", "rollback_enabled", "outdated_check"];
   const P5_NUMBERS = ["rollback_max_mb", "rollback_max_file_mb"];
 
   function fillPhase5(s) {
-    const f = $("phase5-form");
-    for (const k of P5_SWITCHES) if (f.elements[k]) f.elements[k].checked = !!s[k];
-    for (const k of P5_SELECTS.concat(P5_NUMBERS)) if (f.elements[k] && s[k] !== undefined) f.elements[k].value = String(s[k]);
+    fillForm($("phase5-form"), s);
     syncPhase5();
   }
   function syncPhase5() {
-    const f = $("phase5-form"), mode = f.elements.scheduled_scan.value;
-    f.elements.scheduled_scan_day.disabled = mode !== "weekly";
-    f.elements.scheduled_scan_hour.disabled = mode === "off";
+    const f = $("phase5-form");
     for (const k of P5_NUMBERS) f.elements[k].disabled = !f.elements.rollback_enabled.checked;
   }
-  $("phase5-form").elements.scheduled_scan.addEventListener("change", syncPhase5);
   $("phase5-form").elements.rollback_enabled.addEventListener("change", syncPhase5);
   $("phase5-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    const f = e.target, body = {};
-    for (const k of P5_SWITCHES) body[k] = f.elements[k].checked;
-    for (const k of ["scheduled_scan", "usb_scan"]) body[k] = f.elements[k].value;
-    for (const k of ["scheduled_scan_day", "scheduled_scan_hour"].concat(P5_NUMBERS)) {
-      if (f.elements[k].value !== "") body[k] = Number(f.elements[k].value);
-    }
+    const f = e.target;
+    const body = formBody(f, P5_SWITCHES.concat(P5_NUMBERS));
     act(async () => {
       const out = await api("/api/settings", body);
       $("phase5-msg").textContent = out.message;
@@ -1756,6 +2074,7 @@
       const v = await api("/api/phase5");
       state.p5 = v;
       renderPhase5(v);
+      renderOverview();
     } catch (e) { /* offline banner is shown by api() */ }
   }
 
@@ -1860,11 +2179,46 @@
     toast(out.message);
     setTimeout(loadPhase5, 800);
   }));
-  $("btn-quick").addEventListener("click", () => act(async () => {
-    const out = await api("/api/scan/quick", {});
-    toast("Quick scan started.");
-    openJob(out.job_id);
-  }));
+  function quickScan() {
+    return act(async () => {
+      const out = await api("/api/scan/quick", {});
+      toast("Quick scan started.");
+      openJob(out.job_id);
+    });
+  }
+  function fullScan() {
+    return act(async () => {
+      const res = await confirmBox({ title: "Start a full scan?",
+        text: ["TacoGuard checks every file on this PC's hard drives. Depending on how much is on them, that can take hours.",
+          "It runs at low priority, so you can keep using your PC. You can pause it and carry on later, and nothing is moved or deleted unless you click."],
+        ok: "Start full scan" });
+      if (!res.ok) return;
+      const out = await api("/api/scan/full", {});
+      toast("Full scan started.");
+      openJob(out.job_id);
+    });
+  }
+  $("btn-quick").addEventListener("click", quickScan);
+  $("btn-hero-quick").addEventListener("click", quickScan);
+  $("btn-full").addEventListener("click", fullScan);
+  $("btn-hero-full").addEventListener("click", fullScan);
+  $("choice-custom").addEventListener("click", (e) => {
+    e.preventDefault();
+    $("scan-picker").scrollIntoView({ block: "start", behavior: "smooth" });
+    $("typed-path").focus({ preventScroll: true });
+  });
+
+  // In TacoGuard's own window: tell it whether the page is dark, so its title bar matches.
+  function tellWindowTheme() {
+    try {
+      const wv = window.chrome && window.chrome.webview;
+      if (!wv) return;
+      const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      wv.postMessage(JSON.stringify({ theme: dark ? "dark" : "light" }));
+    } catch (e) { /* only a nicety */ }
+  }
+  try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", tellWindowTheme); } catch (e) { /* old browser */ }
+  tellWindowTheme();
 
   // ---- start -----------------------------------------------------------------------------------
   showView(location.hash.slice(1) || "home");

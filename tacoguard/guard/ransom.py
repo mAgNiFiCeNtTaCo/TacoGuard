@@ -1387,7 +1387,7 @@ class RansomGuard:
                 title = f"Possible ransomware: a decoy file in {label} was changed while TacoGuard was not running."
                 return title, (what + " TacoGuard was not running at the time, so it cannot tell which program "
                                "did it. If you did not open or edit this hidden file yourself, run a full scan "
-                               "from the Scan tab. A fresh decoy file is put back once you have dealt with this "
+                               "from the Scan page. A fresh decoy file is put back once you have dealt with this "
                                "alert (or after 10 minutes).")
             title = f"Possible ransomware: a decoy file in {label} was changed. {phrase}"
         if n:
@@ -1403,15 +1403,15 @@ class RansomGuard:
         elif suspects and not pause_on:
             act = (f" Pausing is switched off in Settings, so TacoGuard only reports this. The program writing "
                    f"the most at that moment: {names}. If you don't recognise it, close it in Task Manager and "
-                   "run a full scan from the Scan tab.")
+                   "run a full scan from the Scan page.")
         elif suspects:
             act = (f" TacoGuard tried to pause {names} (the program writing the most at that moment), but "
                    "Windows did not allow it. If you don't recognise it, close it in Task Manager and run a "
-                   "full scan from the Scan tab.")
+                   "full scan from the Scan page.")
         else:
             act = (" TacoGuard could not tell which program did it: no program under your account was writing "
                    "heavily to your disk a moment later. If you did not do this yourself, save your work, look "
-                   "in Task Manager for programs you don't know and run a full scan from the Scan tab.")
+                   "in Task Manager for programs you don't know and run a full scan from the Scan page.")
         if why == "decoy":
             act += " A fresh decoy file is put back once you have dealt with this alert (or after 10 minutes)."
         return title, what + act

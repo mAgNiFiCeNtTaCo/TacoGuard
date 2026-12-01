@@ -85,7 +85,7 @@ def test_rate_limit_merges_the_rest(fakes):
     assert n.flush() is True
     assert len(shown) == 2
     xml = _xml_of(shown[1])
-    assert "Suspicious: Desktop\\b.exe and 1 more" in xml and "Protection tab" in xml
+    assert "Suspicious: Desktop\\b.exe and 1 more" in xml and "Protection page" in xml
     # the merged toast starts a new quiet window
     clock.t += 2
     n.notify("x", "y")
@@ -113,7 +113,7 @@ def test_never_raises_and_says_false_when_not_shown():
     assert n.notify("t", "m") is False and calls == [] and n.last == "not registered"
     n = notify.Notifier(runner=lambda s: "off:DisabledForUser", register=lambda: True)
     assert n.notify("t", "m") is False
-    assert "turned off" in n.off_message and "Protection tab" in n.off_message
+    assert "turned off" in n.off_message and "Protection page" in n.off_message
     n = notify.Notifier(runner=lambda s: "failed", register=lambda: True)
     assert n.notify("t", "m") is False and n.off_message == ""
 

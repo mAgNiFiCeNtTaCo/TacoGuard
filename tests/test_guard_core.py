@@ -474,7 +474,7 @@ def test_checker_too_big_is_noted(settings, store, chk, watched):
     p = watched / "huge.exe"
     p.write_bytes(b"x" * 500)
     r = chk.check_path(str(p))
-    assert r.status == SKIPPED and "Scan tab" in r.notes[0]
+    assert r.status == SKIPPED and "Scan page" in r.notes[0]
     eid = chk.report(r, "file")
     ev = store.get_guard_event(eid)
     assert ev["level"] == "info" and ev["title"].startswith("Not checked (too big): ")

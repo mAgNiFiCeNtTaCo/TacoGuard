@@ -10,128 +10,153 @@
 <script src="app.js" defer></script>
 </head>
 <body>
-<header class="top">
-  <div class="brand"><img src="icon.svg" alt="" width="22" height="22"><span>TacoGuard</span></div>
-  <nav class="tabs" aria-label="Sections">
-    <a href="#home" data-view="home">Home</a>
-    <a href="#protection" data-view="protection">Protection <span class="badge" id="badge-protection" hidden></span></a>
-    <a href="#scan" data-view="scan">Scan</a>
-    <a href="#detections" data-view="detections">Detections <span class="badge" id="badge-detections" hidden></span></a>
-    <a href="#quarantine" data-view="quarantine">Quarantine</a>
-    <a href="#trusted" data-view="trusted">Trusted list</a>
-    <a href="#settings" data-view="settings">Settings</a>
+<aside class="side">
+  <div class="brand"><img src="icon.svg" alt="" width="30" height="30"><span>TacoGuard</span></div>
+  <nav class="nav" aria-label="Sections">
+    <a href="#home" data-view="home" title="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V20a1 1 0 01-1 1h-4.5v-6h-5v6H5a1 1 0 01-1-1z"/></svg><span class="label">Home</span></a>
+    <a href="#scan" data-view="scan" title="Scan"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span class="label">Scan</span></a>
+    <a href="#protection" data-view="protection" title="Protection"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.4-3 8.1-7 9.5-4-1.4-7-5.1-7-9.5V6l7-3z"/></svg><span class="label">Protection</span><span class="badge" id="badge-protection" hidden></span></a>
+    <a href="#detections" data-view="detections" title="Detections"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/></svg><span class="label">Detections</span><span class="badge" id="badge-detections" hidden></span></a>
+    <a href="#quarantine" data-view="quarantine" title="Quarantine"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="9" width="16" height="11" rx="2"/><path d="M8 9V7a4 4 0 018 0v2"/></svg><span class="label">Quarantine</span></a>
+    <a href="#trusted" data-view="trusted" title="Trusted list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="label">Trusted list</span></a>
+    <a href="#settings" data-view="settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span class="label">Settings</span></a>
   </nav>
-</header>
+  <div class="side-foot"><b id="side-version">TacoGuard</b><span id="side-update"></span><span>Works alongside Microsoft Defender</span></div>
+</aside>
 
-<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<div id="offline" class="banner bad" hidden>TacoGuard's page lost contact with the program. Is the TacoGuard window still open?</div>
-
+<div class="main" id="main">
+<div id="offline" class="banner bad offline" hidden>TacoGuard's page lost contact with the program. Is TacoGuard still running?</div>
 <main>
+  <div class="top">
+    <h1 id="view-title">Home</h1>
+    <div class="grow"></div>
+    <button type="button" class="pill-btn" id="btn-pause" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg><span>Pause for 1 hour</span></button>
+    <button type="button" class="pill-btn" id="btn-game" title="Turn on Game mode (up to 4 hours)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="10" rx="4"/><path d="M8 11v4M6 13h4"/><path d="M15.5 12v.01M17.5 14v.01"/></svg><span>Game mode</span></button>
+  </div>
   <div id="modes" class="modes" aria-live="polite"></div>
+
   <!-- HOME -->
   <section id="view-home" class="view" hidden>
-    <h1>Home</h1>
     <div id="notes"></div>
-    <div class="cards">
-      <article class="card wide" id="card-status">
-        <h2>Protection</h2>
-        <p class="lead"><span class="dot" id="dash-dot"></span><span id="dash-summary">Loading...</span></p>
+    <div id="home-offer"></div>
+    <section class="hero" id="card-status">
+      <div class="shield" id="hero-icon" aria-hidden="true"></div>
+      <div class="hero-text">
+        <h2 id="hero-title">Loading...</h2>
+        <p id="hero-text"></p>
         <p class="small warn-text" id="dash-note" hidden></p>
-        <ul class="parts" id="dash-parts"></ul>
-        <div class="actions">
-          <button type="button" class="btn quiet" id="btn-pause" hidden>Pause for 1 hour</button>
-          <button type="button" class="btn quiet" id="btn-game">Turn on Game mode (up to 4 hours)</button>
-          <a class="btn quiet" href="#protection">Open Protection</a>
+        <div class="hero-actions" id="hero-actions">
+          <button type="button" class="btn primary" id="btn-hero-quick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></svg>Quick scan</button>
+          <button type="button" class="btn" id="btn-hero-full">Full scan</button>
+          <a class="btn" href="#scan">Choose what to scan</a>
         </div>
-        <p class="muted small" id="dash-game-note"></p>
-        <p class="muted small" id="dash-self"></p>
+      </div>
+      <div class="hero-facts">
+        <div class="fact"><small>Last scan</small><span id="fact-scan">-</span></div>
+        <div class="fact"><small>Signatures</small><span id="fact-sigs">-</span></div>
+        <div class="fact"><small>Next timed scan</small><span id="fact-next">-</span></div>
+      </div>
+    </section>
+
+    <section class="tiles">
+      <a class="tile" href="#protection" id="tile-rt">
+        <div class="tile-head"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.4-3 8.1-7 9.5-4-1.4-7-5.1-7-9.5V6l7-3z"/></svg></span><h3>Real-time</h3><span class="state" id="tile-rt-state"></span></div>
+        <div class="big" id="tile-rt-big">-</div><div class="sub" id="tile-rt-sub"></div>
+      </a>
+      <a class="tile" href="#protection/web" id="tile-web">
+        <div class="tile-head"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.6 5.5 3.6 8.5s-1.1 5.9-3.6 8.5c-2.5-2.6-3.6-5.5-3.6-8.5s1.1-5.9 3.6-8.5z"/></svg></span><h3>Websites</h3><span class="state" id="tile-web-state"></span></div>
+        <div class="big" id="tile-web-big">-</div><div class="sub" id="tile-web-sub"></div>
+      </a>
+      <a class="tile" href="#protection/copies" id="tile-rb">
+        <div class="tile-head"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg></span><h3>Safety copies</h3><span class="state" id="tile-rb-state"></span></div>
+        <div class="big" id="tile-rb-big">-</div><div class="sub" id="tile-rb-sub"></div>
+        <div class="bar thin" id="tile-rb-bar" hidden><span></span></div>
+      </a>
+      <a class="tile" href="#home/updates" id="tile-up">
+        <div class="tile-head"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></svg></span><h3>Updates</h3><span class="state" id="tile-up-state"></span></div>
+        <div class="big" id="tile-up-big">-</div><div class="sub" id="tile-up-sub"></div>
+      </a>
+    </section>
+
+    <section class="lower">
+      <article class="card">
+        <div class="card-head"><h3>Recent activity</h3><a href="#protection/history">See all</a></div>
+        <ul class="feed" id="feed"><li class="muted small">Nothing yet.</li></ul>
       </article>
-      <article class="card" id="card-protection">
-        <h2>Waiting for you</h2>
-        <p class="lead" id="protection-line">Loading...</p>
-        <p class="muted" id="protection-detail"></p>
-        <p class="small" id="protection-rt"></p>
-        <div class="actions"><a class="btn" href="#scan">Scan something</a>
-          <a class="btn quiet" href="#detections" id="protection-link" hidden>See detections</a>
-          <a class="btn quiet" href="#protection" id="protection-rt-link" hidden>Open Protection</a></div>
+      <article class="card">
+        <div class="card-head"><h3>At a glance</h3></div>
+        <ul class="rows" id="glance"></ul>
       </article>
-      <article class="card" id="card-lastscan">
-        <h2>Last scan</h2>
-        <div id="lastscan-body"><p class="muted">No scans yet.</p></div>
-      </article>
-      <article class="card" id="card-web">
-        <h2>Website blocking</h2>
+    </section>
+
+    <article class="card wide" id="card-updates">
+      <div class="card-head"><h3>Updates and signatures</h3></div>
+      <p class="banner warn" id="updates-stale" hidden></p>
+      <div class="banner warn" id="updates-rejected" hidden></div>
+      <div class="offer" id="app-offer" hidden></div>
+      <div class="two">
+        <div>
+          <h4>Updates</h4>
+          <ul class="sig-list" id="updates-list"></ul>
+          <p class="muted small" id="updates-times"></p>
+          <div class="actions">
+            <button type="button" class="btn quiet" id="btn-check-updates">Check for updates</button>
+            <span class="muted small" id="updates-check-state"></span>
+          </div>
+        </div>
+        <div id="card-signatures">
+          <h4>Signatures and rules</h4>
+          <ul class="sig-list" id="sig-list"></ul>
+          <div class="actions">
+            <button type="button" class="btn quiet" id="btn-setup">Get / refresh signatures</button>
+          </div>
+          <p class="muted small">Downloads from the addresses listed under Settings. Nothing about you or your files is sent.</p>
+          <div id="setup-box" hidden>
+            <p class="small" id="setup-state"></p>
+            <ol class="log" id="setup-log"></ol>
+            <ul class="setup-result" id="setup-result"></ul>
+          </div>
+        </div>
+      </div>
+    </article>
+    <p class="muted small footer-note">Data folder: <span id="data-dir"></span></p>
+  </section>
+
+  <!-- PROTECTION (real-time protection) -->
+  <section id="view-protection" class="view" hidden>
+    <div class="panel" id="prot-status">
+      <p class="lead"><span class="dot" id="prot-dot"></span><span id="prot-summary">Loading...</span></p>
+      <p class="small warn-text" id="prot-note" hidden></p>
+      <ul class="parts" id="prot-parts"></ul>
+      <p class="muted small" id="prot-autostart"></p>
+      <p class="muted small" id="dash-self"></p>
+    </div>
+
+    <h2>Needs your attention</h2>
+    <div id="prot-attention"><p class="muted empty">Nothing needs you right now.</p></div>
+
+    <div id="prot-undone-box" hidden>
+      <h2>Start-up entries you undid</h2>
+      <div id="prot-undone"></div>
+    </div>
+
+    <div class="grid2">
+      <div class="panel" id="card-web">
+        <h2>Websites</h2>
         <p class="lead"><span class="dot" id="web-dot"></span><span id="web-line">Loading...</span></p>
         <p class="muted small" id="web-part-note" hidden></p>
         <ul class="sig-list" id="web-dash-lists"></ul>
         <p class="small" id="web-hosts-line"></p>
         <div class="actions">
           <button type="button" class="btn primary" id="btn-web-hosts" hidden>Block in every browser</button>
-          <a class="btn quiet" href="#settings/web">Website blocking settings</a></div>
-      </article>
-      <article class="card" id="card-lookup">
+          <a class="btn quiet" href="#settings/web">Website settings</a></div>
+      </div>
+      <div class="panel" id="card-lookup">
         <h2>MalwareBazaar lookups</h2>
         <p class="lead"><span class="dot" id="lookup-dot"></span><span id="lookup-line">Loading...</span></p>
         <p class="muted small" id="lookup-detail"></p>
         <div class="actions"><a class="btn quiet" href="#settings/key">abuse.ch key settings</a></div>
-      </article>
-      <article class="card" id="card-defender">
-        <h2>Microsoft Defender</h2>
-        <p class="lead"><span class="dot" id="defender-dot"></span><span id="defender-line">Checking...</span></p>
-        <p class="muted" id="defender-advice"></p>
-        <p class="muted small" id="defender-detail"></p>
-      </article>
-      <article class="card" id="card-quarantine">
-        <h2>Quarantine</h2>
-        <p class="lead" id="quarantine-line">-</p>
-        <p class="muted small" id="quarantine-note"></p>
-        <div class="actions"><a class="btn quiet" href="#quarantine">Open quarantine</a></div>
-      </article>
-      <article class="card wide" id="card-signatures">
-        <h2>Signatures and rules</h2>
-        <ul class="sig-list" id="sig-list"></ul>
-        <div class="actions">
-          <button type="button" class="btn" id="btn-setup">Get / refresh signatures</button>
-          <span class="muted small">Downloads from the addresses listed under Settings. Nothing about you or your files is sent.</span>
-        </div>
-        <div id="setup-box" hidden>
-          <p class="small" id="setup-state"></p>
-          <ol class="log" id="setup-log"></ol>
-          <ul class="setup-result" id="setup-result"></ul>
-        </div>
-      </article>
-      <article class="card wide" id="card-updates">
-        <h2>Updates</h2>
-        <p class="banner warn" id="updates-stale" hidden></p>
-        <div class="banner warn" id="updates-rejected" hidden></div>
-        <div class="offer" id="app-offer" hidden></div>
-        <ul class="sig-list" id="updates-list"></ul>
-        <p class="muted small" id="updates-times"></p>
-        <div class="actions">
-          <button type="button" class="btn quiet" id="btn-check-updates">Check for updates</button>
-          <span class="muted small" id="updates-check-state"></span>
-        </div>
-      </article>
-    </div>
-    <p class="muted small footer-note">Data folder: <span id="data-dir"></span></p>
-  </section>
-
-  <!-- PROTECTION (Phase 3: real-time protection) -->
-  <section id="view-protection" class="view" hidden>
-    <h1>Protection</h1>
-    <div class="panel" id="prot-status">
-      <p class="lead"><span class="dot" id="prot-dot"></span><span id="prot-summary">Loading...</span></p>
-      <p class="small warn-text" id="prot-note" hidden></p>
-      <ul class="sig-list" id="prot-parts"></ul>
-      <p class="muted small" id="prot-autostart"></p>
-    </div>
-
-    <h2>Needs your attention</h2>
-    <div id="prot-attention"><p class="muted">Nothing needs you right now.</p></div>
-
-    <div id="prot-undone-box" hidden>
-      <h2>Start-up entries you undid</h2>
-      <div id="prot-undone"></div>
+      </div>
     </div>
 
     <div class="panel" id="prot-rollback">
@@ -160,14 +185,22 @@
       </div>
     </div>
 
-    <div class="panel" id="prot-cfa">
-      <h2>Controlled folder access (Windows Security)</h2>
-      <p class="muted">Controlled folder access is part of Microsoft Defender: when it's on, only programs Windows trusts may change files in your Documents, Pictures, Desktop and other protected folders. It is off by default because it sometimes blocks programs you use (games, editors), and you switch it on or off in Windows Security.</p>
-      <p class="lead"><span class="dot" id="cfa-dot"></span><span id="cfa-state">Checking...</span></p>
-      <p class="small warn-text" id="cfa-note" hidden></p>
-      <div class="actions">
-        <a class="btn quiet" id="btn-cfa" href="windowsdefender://ransomwareprotection">Open Windows Security</a>
-        <span class="muted small">TacoGuard only reads this setting. It never changes it.</span>
+    <div class="grid2">
+      <div class="panel" id="card-defender">
+        <h2>Microsoft Defender</h2>
+        <p class="lead"><span class="dot" id="defender-dot"></span><span id="defender-line">Checking...</span></p>
+        <p class="muted" id="defender-advice"></p>
+        <p class="muted small" id="defender-detail"></p>
+      </div>
+      <div class="panel" id="prot-cfa">
+        <h2>Controlled folder access</h2>
+        <p class="muted small">Part of Microsoft Defender: when it's on, only programs Windows trusts may change files in your Documents, Pictures, Desktop and other protected folders. It is off by default because it sometimes blocks programs you use (games, editors), and you switch it on or off in Windows Security.</p>
+        <p class="lead"><span class="dot" id="cfa-dot"></span><span id="cfa-state">Checking...</span></p>
+        <p class="small warn-text" id="cfa-note" hidden></p>
+        <div class="actions">
+          <a class="btn quiet" id="btn-cfa" href="windowsdefender://ransomwareprotection">Open Windows Security</a>
+          <span class="muted small">TacoGuard only reads this setting. It never changes it.</span>
+        </div>
       </div>
     </div>
 
@@ -180,11 +213,22 @@
 
   <!-- SCAN -->
   <section id="view-scan" class="view" hidden>
-    <h1>Scan</h1>
     <div id="scan-current"></div>
 
+    <div class="choices">
+      <button type="button" class="choice" id="btn-quick" title="Downloads, Desktop, Documents, temporary files, start-up folders and the places programs install themselves for one user.">
+        <span class="ic accent" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></svg></span>
+        <strong>Quick scan</strong><span class="sub">Downloads, Desktop, Documents and the places malware usually lands.</span></button>
+      <button type="button" class="choice" id="btn-full">
+        <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h.01M11 15h6"/></svg></span>
+        <strong>Full scan</strong><span class="sub">Every file on this PC's hard drives. Can take hours; your PC stays usable.</span></button>
+      <a class="choice" href="#scan" id="choice-custom">
+        <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 015 6h4l2 2h8a1.5 1.5 0 011.5 1.5v8A1.5 1.5 0 0119 19H5a1.5 1.5 0 01-1.5-1.5z"/></svg></span>
+        <strong>Choose what to scan</strong><span class="sub">Pick files, folders or drives below.</span></a>
+    </div>
+
     <div class="panel" id="scan-picker">
-      <h2>What to scan</h2>
+      <h2>Choose what to scan</h2>
       <div class="quick" id="quick-picks" aria-label="Quick picks"></div>
 
       <form id="typed-form" class="row" autocomplete="off">
@@ -205,7 +249,6 @@
       <ul class="chips" id="targets"><li class="muted">Nothing picked yet.</li></ul>
       <div class="actions">
         <button type="button" class="btn primary" id="btn-start" disabled>Start scan</button>
-        <button type="button" class="btn quiet" id="btn-quick" title="Downloads, Desktop, Documents, temporary files, start-up folders and the places programs install themselves for one user.">Quick scan</button>
         <span class="muted small">Scans run at low priority so your PC stays responsive. Nothing is moved or deleted unless you click.</span>
       </div>
     </div>
@@ -218,10 +261,9 @@
 
   <!-- DETECTIONS -->
   <section id="view-detections" class="view" hidden>
-    <h1>Detections</h1>
-    <p class="muted">Files that matched a signature or rule in any scan. TacoGuard never quarantines on its own: you decide.</p>
+    <p class="intro">Files that matched a signature or rule in any scan. TacoGuard never quarantines on its own: you decide.</p>
     <h2>Waiting for your decision</h2>
-    <div id="det-open"><p class="muted">Nothing waiting.</p></div>
+    <div id="det-open"><p class="muted empty">Nothing waiting.</p></div>
     <details class="handled">
       <summary>Already handled (<span id="det-handled-count">0</span>)</summary>
       <div id="det-handled"></div>
@@ -230,16 +272,14 @@
 
   <!-- QUARANTINE -->
   <section id="view-quarantine" class="view" hidden>
-    <h1>Quarantine</h1>
-    <p class="muted">Files here are stored encrypted, so they can't run or be opened. Restore one only if you're sure it's safe.</p>
+    <p class="intro">Files here are stored encrypted, so they can't run or be opened. Restore one only if you're sure it's safe.</p>
     <p class="small" id="q-summary"></p>
     <div id="q-list"></div>
   </section>
 
   <!-- TRUSTED -->
   <section id="view-trusted" class="view" hidden>
-    <h1>Trusted list</h1>
-    <p class="muted">TacoGuard skips files on this list. A trusted file is recognised by its fingerprint (a SHA-256 hash), so a changed file is checked again. A trusted folder is not checked at all.</p>
+    <p class="intro">TacoGuard skips files on this list. A trusted file is recognised by its fingerprint (a SHA-256 hash), so a changed file is checked again. A trusted folder is not checked at all.</p>
     <div class="panel">
       <h2>Add</h2>
       <form id="trust-folder-form" class="row" autocomplete="off">
@@ -258,235 +298,291 @@
 
   <!-- SETTINGS -->
   <section id="view-settings" class="view" hidden>
-    <h1>Settings</h1>
-    <div class="panel">
-      <h2>Scan limits</h2>
-      <form id="limits-form" class="limits" autocomplete="off">
-        <label><span>Skip files bigger than <span class="unit">(MB)</span></span>
-          <input type="number" name="max_file_size" min="1" step="1" data-scale="1048576"></label>
-        <label><span>Archives inside archives, levels deep</span>
-          <input type="number" name="archive_max_depth" min="0" max="10" step="1"></label>
-        <label><span>Most data unpacked per archive <span class="unit">(MB)</span></span>
-          <input type="number" name="archive_max_total" min="1" step="1" data-scale="1048576"></label>
-        <label><span>Most files per archive</span>
-          <input type="number" name="archive_max_entries" min="1" step="1"></label>
-        <label><span>Most a file inside may grow when unpacked (times its packed size)</span>
-          <input type="number" name="archive_max_ratio" min="2" step="1"></label>
-        <label><span>Largest single file unpacked from an archive <span class="unit">(MB)</span></span>
-          <input type="number" name="archive_member_max" min="1" step="1" data-scale="1048576"></label>
-        <label><span>Disk read speed limit <span class="unit">(MB per second, 0 = no limit)</span></span>
-          <input type="number" name="read_rate_mb_s" min="0" step="any"></label>
-        <label><span>Scan priority</span>
-          <select name="scan_priority">
-            <option value="idle">Lowest (only when the PC is idle)</option>
-            <option value="below_normal">Below normal (faster)</option>
-          </select></label>
-        <label><span>Files ClamAV checks at once <span class="unit">(1 to 8; more is faster but uses more CPU and memory)</span></span>
-          <input type="number" name="clamav_threads" min="1" max="8" step="1"></label>
-        <label class="check wide"><input type="checkbox" name="trust_signed_programs">
-          <span>Trust programs with a valid digital signature
-            <span class="unit block">When a program is signed by its maker (checked by Windows, without going online), a weak match on it is set aside with a note, and a strong match is shown as suspicious instead of malware. Criminals sometimes sign malware with stolen certificates, so strong matches are never hidden.</span></span></label>
-        <div class="actions"><button type="submit" class="btn">Save settings</button>
-          <span class="small" id="limits-msg"></span></div>
-      </form>
-    </div>
-    <div class="panel" id="realtime-panel">
-      <h2>Real-time protection</h2>
-      <form id="phase3-form" class="limits" autocomplete="off">
-        <label class="check wide"><input type="checkbox" name="realtime_enabled">
-          <span>Real-time protection
-            <span class="unit block">While TacoGuard runs, it checks new and changed files in the folders below, each program as it starts, its decoy files and new start-up entries. It works next to Microsoft Defender and never quarantines or deletes anything by itself: you decide on the Protection tab.</span></span></label>
-        <label class="check wide"><input type="checkbox" name="start_at_sign_in">
-          <span>Start TacoGuard when I sign in to Windows
-            <span class="unit block" id="autostart-note">Adds TacoGuard to your own start-up programs (no admin rights). It starts quietly, without opening this page.</span></span></label>
-        <div class="wide folder-group">
-          <h3>Watched folders</h3>
-          <p class="unit" id="watch-intro">New and changed files here are checked when they have finished downloading or saving.</p>
-          <ul class="chips" id="watch-list"></ul>
-          <div class="folder-add" id="watch-add"></div>
-        </div>
-        <label class="check wide"><input type="checkbox" name="watch_processes">
-          <span>Check each program when it starts
-            <span class="unit block">Each program file is checked once; the result is remembered until the file changes.</span></span></label>
-        <label class="check wide"><input type="checkbox" name="pause_malware_processes">
-          <span>Pause a program that is malware, then ask me
-            <span class="unit block">Only for a strong result. A suspicious program is never paused: you get an alert instead.</span></span></label>
-        <label class="check wide"><input type="checkbox" name="ransomware_guard">
-          <span>Ransomware guard (decoy files)
-            <span class="unit block">TacoGuard puts 2 or 3 small hidden decoy files in the folders below. A program that changes one, or rewrites many of your files at once, is noticed straight away.</span></span></label>
-        <label class="check wide"><input type="checkbox" name="ransomware_pause">
-          <span>Pause the programs that change a decoy file, then ask me</span></label>
-        <div class="wide folder-group">
-          <h3>Decoy folders</h3>
-          <p class="unit" id="canary-intro">Never inside OneDrive (decoy files there would sync to your other devices).</p>
-          <ul class="chips" id="canary-list"></ul>
-          <div class="folder-add" id="canary-add"></div>
-        </div>
-        <label class="check wide"><input type="checkbox" name="persistence_watch">
-          <span>Tell me about new start-up entries
-            <span class="unit block">Programs that add themselves to start with Windows (Run keys, Startup folders, scheduled tasks, services).</span></span></label>
-        <label class="check wide"><input type="checkbox" name="realtime_clamav_second_opinion">
-          <span>Ask ClamAV for a second opinion
-            <span class="unit block">Only for a file another check flagged. ClamAV starts for it and stops again when it's idle.</span></span></label>
-        <label><span>Largest new file checked straight away <span class="unit">(MB; bigger ones get a note: scan them from the Scan tab)</span></span>
-          <input type="number" name="realtime_max_file_size" min="1" max="4096" step="1"></label>
-        <div class="actions"><button type="submit" class="btn">Save</button>
-          <span class="small" id="phase3-msg"></span></div>
-      </form>
-    </div>
-    <div class="panel" id="panel-web">
-      <h2>Website blocking</h2>
-      <p class="muted">TacoGuard keeps two lists of known bad websites and warns you when this PC looks one up or a program connects to one. It only warns: it never pauses or ends a program for a website. Microsoft Defender's own SmartScreen keeps working as before.</p>
-      <form id="web-form" class="limits" autocomplete="off">
-        <label class="check wide"><input type="checkbox" name="webblock_enabled">
-          <span>Website blocking
-            <span class="unit block">Downloads the lists with the other updates and checks the website names this PC looks up (no admin rights).</span></span></label>
-        <label class="check wide"><input type="checkbox" name="webblock_phishing_list">
-          <span>Phishing website list
-            <span class="unit block">Phishing.Database's list of active phishing websites (fake login and payment pages). No key needed.</span></span></label>
-        <label class="check wide"><input type="checkbox" name="webblock_urlhaus_list">
-          <span>URLhaus malware website list
-            <span class="unit block" id="urlhaus-note">Websites that spread malware, from abuse.ch. Needs your free abuse.ch key (below).</span></span></label>
-        <label class="wide"><span>Never block or warn about these websites
-            <span class="unit block">One per line, like example.com (its subdomains count too). Use it for a site you trust that a list got wrong. Up to 500.</span></span>
-          <textarea name="webblock_allow" rows="3" spellcheck="false" autocomplete="off" placeholder="example.com"></textarea></label>
-        <div class="wide folder-group">
-          <h3>Website lists</h3>
-          <ul class="sig-list" id="web-lists"></ul>
-          <div class="actions">
-            <button type="button" class="btn quiet" id="btn-web-refresh">Update the lists now</button>
-            <span class="muted small" id="web-refresh-state"></span>
+    <nav class="subnav" id="settings-nav" aria-label="Settings sections">
+      <a href="#settings/realtime" data-section="realtime">Real-time protection</a>
+      <a href="#settings/scans" data-section="scans">Scans</a>
+      <a href="#settings/web" data-section="web">Websites</a>
+      <a href="#settings/key" data-section="key">abuse.ch</a>
+      <a href="#settings/updates" data-section="updates">Updates and learning</a>
+      <a href="#settings/app" data-section="app">App</a>
+      <a href="#settings/about" data-section="about">About</a>
+    </nav>
+
+    <!-- Settings: real-time protection -->
+    <div class="set-section" data-section="realtime">
+      <div class="panel" id="realtime-panel">
+        <h2>Real-time protection</h2>
+        <form id="phase3-form" class="limits" autocomplete="off">
+          <label class="check wide"><input type="checkbox" name="realtime_enabled">
+            <span>Real-time protection
+              <span class="unit block">While TacoGuard runs, it checks new and changed files in the folders below, each program as it starts, its decoy files and new start-up entries. It works next to Microsoft Defender and never quarantines or deletes anything by itself: you decide on the Protection page.</span></span></label>
+          <label class="check wide"><input type="checkbox" name="start_at_sign_in">
+            <span>Start TacoGuard when I sign in to Windows
+              <span class="unit block" id="autostart-note">Adds TacoGuard to your own start-up programs (no admin rights). It starts quietly, without opening this page.</span></span></label>
+          <div class="wide folder-group">
+            <h3>Watched folders</h3>
+            <p class="unit" id="watch-intro">New and changed files here are checked when they have finished downloading or saving.</p>
+            <ul class="chips" id="watch-list"></ul>
+            <div class="folder-add" id="watch-add"></div>
           </div>
-        </div>
-        <div class="wide folder-group" id="hosts-group">
-          <h3>Block in every browser (hosts file)</h3>
-          <p class="unit">Windows' hosts file can send the listed malware sites nowhere, in every browser and program. Only the malware-site list goes in (it needs your abuse.ch key): a hosts file with many thousands of lines makes Windows slow to get on the network after a restart, so the long phishing list stays out. Changing it needs administrator rights, so Windows asks you each time (a prompt from Windows, not from TacoGuard). The first time, the prompt shows "Windows PowerShell" and TacoGuard installs a small helper into Program Files\TacoGuard, a folder only administrators can change. TacoGuard writes only its own marked section, keeps a copy of the original file once, and never lists Microsoft's or other important websites.</p>
-          <p class="small" id="hosts-state">Checking...</p>
-          <p class="small" id="hosts-action" hidden></p>
-          <div class="actions">
-            <button type="button" class="btn quiet" id="btn-hosts-apply">Block in the hosts file</button>
-            <button type="button" class="btn quiet" id="btn-hosts-remove">Remove TacoGuard's block</button>
+          <label class="check wide"><input type="checkbox" name="watch_processes">
+            <span>Check each program when it starts
+              <span class="unit block">Each program file is checked once; the result is remembered until the file changes.</span></span></label>
+          <label class="check wide"><input type="checkbox" name="pause_malware_processes">
+            <span>Pause a program that is malware, then ask me
+              <span class="unit block">Only for a strong result. A suspicious program is never paused: you get an alert instead.</span></span></label>
+          <label class="check wide"><input type="checkbox" name="ransomware_guard">
+            <span>Ransomware guard (decoy files)
+              <span class="unit block">TacoGuard puts 2 or 3 small hidden decoy files in the folders below. A program that changes one, or rewrites many of your files at once, is noticed straight away.</span></span></label>
+          <label class="check wide"><input type="checkbox" name="ransomware_pause">
+            <span>Pause the programs that change a decoy file, then ask me</span></label>
+          <div class="wide folder-group">
+            <h3>Decoy folders</h3>
+            <p class="unit" id="canary-intro">Never inside OneDrive (decoy files there would sync to your other devices).</p>
+            <ul class="chips" id="canary-list"></ul>
+            <div class="folder-add" id="canary-add"></div>
           </div>
-          <label class="days"><span>Offer an update of the block at most every <span class="unit">(days, 1 to 30)</span></span>
-            <input type="number" name="webblock_hosts_every_days" min="1" max="30" step="1"></label>
-        </div>
-        <div class="actions"><button type="submit" class="btn">Save</button>
-          <span class="small" id="web-msg"></span></div>
-      </form>
+          <label class="check wide"><input type="checkbox" name="persistence_watch">
+            <span>Tell me about new start-up entries
+              <span class="unit block">Programs that add themselves to start with Windows (Run keys, Startup folders, scheduled tasks, services).</span></span></label>
+          <label class="check wide"><input type="checkbox" name="realtime_clamav_second_opinion">
+            <span>Ask ClamAV for a second opinion
+              <span class="unit block">Only for a file another check flagged. ClamAV starts for it and stops again when it's idle.</span></span></label>
+          <label><span>Largest new file checked straight away <span class="unit">(MB; bigger ones get a note: scan them from the Scan page)</span></span>
+            <input type="number" name="realtime_max_file_size" min="1" max="4096" step="1"></label>
+          <div class="actions"><button type="submit" class="btn primary">Save</button>
+            <span class="small" id="phase3-msg"></span></div>
+        </form>
+      </div>
+      <div class="panel" id="panel-phase5">
+        <h2>Behaviour watch, safety copies and outdated programs</h2>
+        <form id="phase5-form" class="limits" autocomplete="off">
+          <label class="check wide"><input type="checkbox" name="behavior_watch">
+            <span>Watch how programs behave
+              <span class="unit block">Reports the tricks malware uses when it starts: a document that starts PowerShell, a hidden download-and-run, a script started from a zip file or the Downloads folder, a program removing Windows' restore copies. It only reports; it never blocks or ends a program.</span></span></label>
+          <label class="check wide"><input type="checkbox" name="rollback_enabled">
+            <span>Keep safety copies of my documents and pictures
+              <span class="unit block">Copies of the files in Documents, Desktop and Pictures (not OneDrive, which keeps its own versions), kept in TacoGuard's data folder so files a ransomware program damaged can be put back. Ordinary programs can't change or delete the copies. A copy of a file you deleted yourself is removed after 30 days.</span></span></label>
+          <label><span>Space for safety copies <span class="unit">(MB)</span></span>
+            <input type="number" name="rollback_max_mb" min="256" max="65536" step="1"></label>
+          <label><span>Largest file that gets a copy <span class="unit">(MB)</span></span>
+            <input type="number" name="rollback_max_file_mb" min="1" max="512" step="1"></label>
+          <label class="check wide"><input type="checkbox" name="outdated_check">
+            <span>Check once a day which programs have updates waiting
+              <span class="unit block">Uses Windows' own package tool (winget). TacoGuard only shows the list on the Protection page.</span></span></label>
+          <div class="actions"><button type="submit" class="btn primary">Save</button>
+            <span class="small" id="phase5-msg"></span></div>
+        </form>
+      </div>
     </div>
-    <div class="panel" id="panel-key">
-      <h2>Your abuse.ch key</h2>
-      <p class="muted">abuse.ch is a non-profit project that tracks malware and the websites that spread it. Its key is free for personal, non-commercial use: sign in at <a href="https://auth.abuse.ch/" target="_blank" rel="noopener noreferrer">auth.abuse.ch</a>, copy your Auth-Key and paste it here. TacoGuard then looks up files it flagged on MalwareBazaar (it sends only the file's fingerprint, never the file) and downloads the URLhaus list.</p>
-      <p class="lead"><span class="dot" id="key-dot"></span><span id="key-state">Checking...</span></p>
-      <p class="small warn-text" id="key-note" hidden></p>
-      <form id="key-form" class="row" autocomplete="off">
-        <label for="key-input" class="sr-only">abuse.ch Auth-Key</label>
-        <input id="key-input" type="password" placeholder="Paste your abuse.ch Auth-Key" spellcheck="false" autocomplete="off">
-        <button type="submit" class="btn">Save key</button>
-        <button type="button" class="btn quiet" id="btn-key-remove" hidden>Remove key</button>
-      </form>
-      <p class="muted small">The key is kept encrypted for your Windows account only. This page never shows it again, only its last 4 characters.</p>
+
+    <!-- Settings: scans -->
+    <div class="set-section" data-section="scans">
+      <div class="panel" id="panel-sched">
+        <h2>Timed scans and USB drives</h2>
+        <form id="sched-form" class="limits" autocomplete="off">
+          <label><span>Timed quick scan</span>
+            <select name="scheduled_scan"><option value="off">Off</option><option value="daily">Every day</option><option value="weekly">Every week</option></select></label>
+          <label><span>On <span class="unit">(weekly)</span></span>
+            <select name="scheduled_scan_day" data-num="1"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></label>
+          <label><span>At</span>
+            <select name="scheduled_scan_hour" data-num="1"><option value="0">00:00</option><option value="1">01:00</option><option value="2">02:00</option><option value="3">03:00</option><option value="4">04:00</option><option value="5">05:00</option><option value="6">06:00</option><option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option></select></label>
+          <p class="muted small wide" id="sched-note"></p>
+          <label><span>When a USB stick is plugged in</span>
+            <select name="usb_scan"><option value="auto">Scan it</option><option value="ask">Ask me</option><option value="off">Do nothing</option></select></label>
+          <div class="actions"><button type="submit" class="btn primary">Save</button>
+            <span class="small" id="sched-msg"></span></div>
+        </form>
+      </div>
+      <div class="panel">
+        <h2>Scan limits</h2>
+        <form id="limits-form" class="limits" autocomplete="off">
+          <label><span>Skip files bigger than <span class="unit">(MB)</span></span>
+            <input type="number" name="max_file_size" min="1" step="1" data-scale="1048576"></label>
+          <label><span>Archives inside archives, levels deep</span>
+            <input type="number" name="archive_max_depth" min="0" max="10" step="1"></label>
+          <label><span>Most data unpacked per archive <span class="unit">(MB)</span></span>
+            <input type="number" name="archive_max_total" min="1" step="1" data-scale="1048576"></label>
+          <label><span>Most files per archive</span>
+            <input type="number" name="archive_max_entries" min="1" step="1"></label>
+          <label><span>Most a file inside may grow when unpacked (times its packed size)</span>
+            <input type="number" name="archive_max_ratio" min="2" step="1"></label>
+          <label><span>Largest single file unpacked from an archive <span class="unit">(MB)</span></span>
+            <input type="number" name="archive_member_max" min="1" step="1" data-scale="1048576"></label>
+          <label><span>Disk read speed limit <span class="unit">(MB per second, 0 = no limit)</span></span>
+            <input type="number" name="read_rate_mb_s" min="0" step="any"></label>
+          <label><span>Scan priority</span>
+            <select name="scan_priority">
+              <option value="idle">Lowest (only when the PC is idle)</option>
+              <option value="below_normal">Below normal (faster)</option>
+            </select></label>
+          <label><span>Files ClamAV checks at once <span class="unit">(1 to 8; more is faster but uses more CPU and memory)</span></span>
+            <input type="number" name="clamav_threads" min="1" max="8" step="1"></label>
+          <label class="check wide"><input type="checkbox" name="trust_signed_programs">
+            <span>Trust programs with a valid digital signature
+              <span class="unit block">When a program is signed by its maker (checked by Windows, without going online), a weak match on it is set aside with a note, and a strong match is shown as suspicious instead of malware. Criminals sometimes sign malware with stolen certificates, so strong matches are never hidden.</span></span></label>
+          <div class="actions"><button type="submit" class="btn primary">Save</button>
+            <span class="small" id="limits-msg"></span></div>
+        </form>
+      </div>
     </div>
-    <div class="panel" id="panel-more">
-      <h2>Lookups, taskbar icon, Game mode and self-protection</h2>
-      <form id="phase4-form" class="limits" autocomplete="off">
-        <label class="check wide"><input type="checkbox" name="lookup_enabled">
-          <span>Look up flagged files on MalwareBazaar
-            <span class="unit block">Only files TacoGuard flagged, and only with your abuse.ch key. When MalwareBazaar knows the exact file under a malware name and the file has no valid digital signature, the result becomes malware; a copy without a name, or of a signed file, counts as a weaker match. When it doesn't know the file, nothing changes. At most 30 lookups an hour.</span></span></label>
-        <label class="check wide"><input type="checkbox" name="tray_enabled">
-          <span>Show the TacoGuard icon in the taskbar
-            <span class="unit block">Next to the clock: green when all is well, orange when something needs you, grey while protection is paused or off. Right-click it to pause, start Game mode or quit.</span></span></label>
-        <label class="check wide"><input type="checkbox" name="game_mode_auto">
-          <span>Start Game mode by itself during full-screen games and presentations
-            <span class="unit block">Scans wait, update checks wait and TacoGuard shows no pop-up notifications. Real-time checks keep running. If you turn Game mode off during a game, TacoGuard leaves it off for 2 hours.</span></span></label>
-        <label class="check wide"><input type="checkbox" name="self_protection">
-          <span>Self-protection
-            <span class="unit block">Programs without administrator rights can't end or freeze TacoGuard by accident or on purpose; an administrator still can. Quit it from the taskbar icon or from this page. TacoGuard also tells you when its own files or start-up entry are changed.</span></span></label>
-        <div class="actions"><button type="submit" class="btn">Save</button>
-          <span class="small" id="phase4-msg"></span></div>
-      </form>
+
+    <!-- Settings: websites -->
+    <div class="set-section" data-section="web">
+      <div class="panel" id="panel-web">
+        <h2>Website blocking</h2>
+        <p class="muted">TacoGuard keeps two lists of known bad websites and warns you when this PC looks one up or a program connects to one. It only warns: it never pauses or ends a program for a website. Microsoft Defender's own SmartScreen keeps working as before.</p>
+        <form id="web-form" class="limits" autocomplete="off">
+          <label class="check wide"><input type="checkbox" name="webblock_enabled">
+            <span>Website blocking
+              <span class="unit block">Downloads the lists with the other updates and checks the website names this PC looks up (no admin rights).</span></span></label>
+          <label class="check wide"><input type="checkbox" name="webblock_phishing_list">
+            <span>Phishing website list
+              <span class="unit block">Phishing.Database's list of active phishing websites (fake login and payment pages). No key needed.</span></span></label>
+          <label class="check wide"><input type="checkbox" name="webblock_urlhaus_list">
+            <span>URLhaus malware website list
+              <span class="unit block" id="urlhaus-note">Websites that spread malware, from abuse.ch. Needs your free abuse.ch key (Settings, abuse.ch).</span></span></label>
+          <label class="check wide"><input type="checkbox" name="browser_check">
+            <span>Answer the TacoGuard browser add-on
+              <span class="unit block">The add-on asks TacoGuard on this PC whether a website is on the phishing or malware list before you see it. Only the site's name is asked, it never leaves this PC, and it is not written down. <span id="addon-where"></span></span></span></label>
+          <label class="wide"><span>Never block or warn about these websites
+              <span class="unit block">One per line, like example.com (its subdomains count too). Use it for a site you trust that a list got wrong. Up to 500.</span></span>
+            <textarea name="webblock_allow" rows="3" spellcheck="false" autocomplete="off" placeholder="example.com"></textarea></label>
+          <div class="wide folder-group">
+            <h3>Website lists</h3>
+            <ul class="sig-list" id="web-lists"></ul>
+            <div class="actions">
+              <button type="button" class="btn quiet" id="btn-web-refresh">Update the lists now</button>
+              <span class="muted small" id="web-refresh-state"></span>
+            </div>
+          </div>
+          <div class="wide folder-group" id="hosts-group">
+            <h3>Block in every browser (hosts file)</h3>
+            <p class="unit">Windows' hosts file can send the listed malware sites nowhere, in every browser and program. Only the malware-site list goes in (it needs your abuse.ch key): a hosts file with many thousands of lines makes Windows slow to get on the network after a restart, so the long phishing list stays out. Changing it needs administrator rights, so Windows asks you each time (a prompt from Windows, not from TacoGuard). The first time, the prompt shows "Windows PowerShell" and TacoGuard installs a small helper into Program Files\TacoGuard, a folder only administrators can change. TacoGuard writes only its own marked section, keeps a copy of the original file once, and never lists Microsoft's or other important websites.</p>
+            <p class="small" id="hosts-state">Checking...</p>
+            <p class="small" id="hosts-action" hidden></p>
+            <div class="actions">
+              <button type="button" class="btn quiet" id="btn-hosts-apply">Block in the hosts file</button>
+              <button type="button" class="btn quiet" id="btn-hosts-remove">Remove TacoGuard's block</button>
+            </div>
+            <label class="days"><span>Offer an update of the block at most every <span class="unit">(days, 1 to 30)</span></span>
+              <input type="number" name="webblock_hosts_every_days" min="1" max="30" step="1"></label>
+          </div>
+          <div class="actions"><button type="submit" class="btn primary">Save</button>
+            <span class="small" id="web-msg"></span></div>
+        </form>
+      </div>
     </div>
-    <div class="panel" id="panel-phase5">
-      <h2>Behaviour watch, safety copies, timed scans and more</h2>
-      <form id="phase5-form" class="limits" autocomplete="off">
-        <label class="check wide"><input type="checkbox" name="behavior_watch">
-          <span>Watch how programs behave
-            <span class="unit block">Reports the tricks malware uses when it starts: a document that starts PowerShell, a hidden download-and-run, a script started from a zip file or the Downloads folder, a program removing Windows' restore copies. It only reports; it never blocks or ends a program.</span></span></label>
-        <label class="check wide"><input type="checkbox" name="rollback_enabled">
-          <span>Keep safety copies of my documents and pictures
-            <span class="unit block">Copies of the files in Documents, Desktop and Pictures (not OneDrive, which keeps its own versions), kept in TacoGuard's data folder so files a ransomware program damaged can be put back. Ordinary programs can't change or delete the copies. A copy of a file you deleted yourself is removed after 30 days.</span></span></label>
-        <label><span>Space for safety copies <span class="unit">(MB)</span></span>
-          <input type="number" name="rollback_max_mb" min="256" max="65536" step="1"></label>
-        <label><span>Largest file that gets a copy <span class="unit">(MB)</span></span>
-          <input type="number" name="rollback_max_file_mb" min="1" max="512" step="1"></label>
-        <label class="check wide"><input type="checkbox" name="malware_hashes">
-          <span>Keep MalwareBazaar's list on this PC
-            <span class="unit block">Fingerprints (SHA-256 hashes) of every file in abuse.ch's malware collection, so a file from it is noticed at once, without asking anyone. A match makes a file suspicious, not malware: the collection also holds harmless files that malware brought along. Needs your free abuse.ch key (above). The whole list is downloaded at most once a day.</span></span></label>
-        <label class="check wide"><input type="checkbox" name="browser_check">
-          <span>Answer the TacoGuard browser add-on
-            <span class="unit block">The add-on asks TacoGuard on this PC whether a website is on the phishing or malware list before you see it. Only the site's name is asked, it never leaves this PC, and it is not written down. <span id="addon-where"></span></span></span></label>
-        <label><span>Timed quick scan</span>
-          <select name="scheduled_scan"><option value="off">Off</option><option value="daily">Every day</option><option value="weekly">Every week</option></select></label>
-        <label><span>On <span class="unit">(weekly)</span></span>
-          <select name="scheduled_scan_day"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></label>
-        <label><span>At</span>
-          <select name="scheduled_scan_hour"><option value="0">00:00</option><option value="1">01:00</option><option value="2">02:00</option><option value="3">03:00</option><option value="4">04:00</option><option value="5">05:00</option><option value="6">06:00</option><option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option></select></label>
-        <p class="muted small wide" id="sched-note"></p>
-        <label><span>When a USB stick is plugged in</span>
-          <select name="usb_scan"><option value="auto">Scan it</option><option value="ask">Ask me</option><option value="off">Do nothing</option></select></label>
-        <label class="check wide"><input type="checkbox" name="outdated_check">
-          <span>Check once a day which programs have updates waiting
-            <span class="unit block">Uses Windows' own package tool (winget). TacoGuard only shows the list on the Protection tab.</span></span></label>
-        <div class="actions"><button type="submit" class="btn">Save</button>
-          <span class="small" id="phase5-msg"></span></div>
-      </form>
+
+    <!-- Settings: abuse.ch -->
+    <div class="set-section" data-section="key">
+      <div class="panel" id="panel-key">
+        <h2>Your abuse.ch key</h2>
+        <p class="muted">abuse.ch is a non-profit project that tracks malware and the websites that spread it. Its key is free for personal, non-commercial use: sign in at <a href="https://auth.abuse.ch/" target="_blank" rel="noopener noreferrer">auth.abuse.ch</a>, copy your Auth-Key and paste it here. TacoGuard then looks up files it flagged on MalwareBazaar (it sends only the file's fingerprint, never the file) and downloads the URLhaus list.</p>
+        <p class="lead"><span class="dot" id="key-dot"></span><span id="key-state">Checking...</span></p>
+        <p class="small warn-text" id="key-note" hidden></p>
+        <form id="key-form" class="row" autocomplete="off">
+          <label for="key-input" class="sr-only">abuse.ch Auth-Key</label>
+          <input id="key-input" type="password" placeholder="Paste your abuse.ch Auth-Key" spellcheck="false" autocomplete="off">
+          <button type="submit" class="btn primary">Save key</button>
+          <button type="button" class="btn quiet" id="btn-key-remove" hidden>Remove key</button>
+        </form>
+        <p class="muted small">The key is kept encrypted for your Windows account only. This page never shows it again, only its last 4 characters.</p>
+      </div>
+      <div class="panel" id="panel-abuse">
+        <h2>What TacoGuard does with it</h2>
+        <form id="abuse-form" class="limits" autocomplete="off">
+          <label class="check wide"><input type="checkbox" name="lookup_enabled">
+            <span>Look up flagged files on MalwareBazaar
+              <span class="unit block">Only files TacoGuard flagged, and only with your abuse.ch key. When MalwareBazaar knows the exact file under a malware name and the file has no valid digital signature, the result becomes malware; a copy without a name, or of a signed file, counts as a weaker match. When it doesn't know the file, nothing changes. At most 30 lookups an hour.</span></span></label>
+          <label class="check wide"><input type="checkbox" name="malware_hashes">
+            <span>Keep MalwareBazaar's list on this PC
+              <span class="unit block">Fingerprints (SHA-256 hashes) of every file in abuse.ch's malware collection, so a file from it is noticed at once, without asking anyone. A match makes a file suspicious, not malware: the collection also holds harmless files that malware brought along. Needs your free abuse.ch key (above). The whole list is downloaded at most once a day.</span></span></label>
+          <div class="actions"><button type="submit" class="btn primary">Save</button>
+            <span class="small" id="abuse-msg"></span></div>
+        </form>
+      </div>
     </div>
-    <div class="panel">
-      <h2>Updates, machine learning and learning</h2>
-      <form id="phase2-form" class="limits" autocomplete="off">
-        <label class="check wide"><input type="checkbox" name="auto_update">
-          <span>Check for updates automatically
-            <span class="unit block">When TacoGuard starts, then every few hours while it runs. Every update is checked before it's used (a digital signature or a published checksum); a bad one is refused and the last good set stays.</span></span></label>
-        <label><span>Hours between update checks <span class="unit">(1 to 24)</span></span>
-          <input type="number" name="update_interval_h" min="1" max="24" step="1"></label>
-        <label class="check wide"><input type="checkbox" name="ml_enabled">
-          <span>Machine-learning check for Windows programs
-            <span class="unit block">A model on this PC gives each program a score. On its own it never calls a file malware, only suspicious.</span></span></label>
-        <label><span>Largest program the ML check scores <span class="unit">(MB)</span></span>
-          <input type="number" name="ml_max_file_size" min="1" max="1024" step="1" data-scale="1048576"></label>
-        <label class="check wide"><input type="checkbox" name="learning_enabled">
-          <span>Learn from my choices
-            <span class="unit block">Only from your own "Not a threat" and "It's a threat" clicks, kept on this PC. Files you confirm as threats go on your own known-bad list. A rule you marked safe on 3 different files counts for less.</span></span></label>
-        <div class="actions"><button type="submit" class="btn">Save</button>
-          <span class="small" id="phase2-msg"></span></div>
-      </form>
-      <div id="signers"></div>
+
+    <!-- Settings: updates and learning -->
+    <div class="set-section" data-section="updates">
+      <div class="panel">
+        <h2>Updates, machine learning and learning</h2>
+        <form id="phase2-form" class="limits" autocomplete="off">
+          <label class="check wide"><input type="checkbox" name="auto_update">
+            <span>Check for updates automatically
+              <span class="unit block">When TacoGuard starts, then every few hours while it runs. Every update is checked before it's used (a digital signature or a published checksum); a bad one is refused and the last good set stays.</span></span></label>
+          <label><span>Hours between update checks <span class="unit">(1 to 24)</span></span>
+            <input type="number" name="update_interval_h" min="1" max="24" step="1"></label>
+          <label class="check wide"><input type="checkbox" name="ml_enabled">
+            <span>Machine-learning check for Windows programs
+              <span class="unit block">A model on this PC gives each program a score. On its own it never calls a file malware, only suspicious.</span></span></label>
+          <label><span>Largest program the ML check scores <span class="unit">(MB)</span></span>
+            <input type="number" name="ml_max_file_size" min="1" max="1024" step="1" data-scale="1048576"></label>
+          <label class="check wide"><input type="checkbox" name="learning_enabled">
+            <span>Learn from my choices
+              <span class="unit block">Only from your own "Not a threat" and "It's a threat" clicks, kept on this PC. Files you confirm as threats go on your own known-bad list. A rule you marked safe on 3 different files counts for less.</span></span></label>
+          <div class="actions"><button type="submit" class="btn primary">Save</button>
+            <span class="small" id="phase2-msg"></span></div>
+        </form>
+        <div id="signers"></div>
+      </div>
+      <div class="panel">
+        <h2>What TacoGuard has learned from you</h2>
+        <p class="muted" id="learned-intro"></p>
+        <ul class="trusted" id="learned-list"></ul>
+      </div>
     </div>
-    <div class="panel">
-      <h2>What TacoGuard has learned from you</h2>
-      <p class="muted" id="learned-intro"></p>
-      <ul class="trusted" id="learned-list"></ul>
+
+    <!-- Settings: the app itself -->
+    <div class="set-section" data-section="app">
+      <div class="panel" id="panel-more">
+        <h2>Window, taskbar icon, Game mode and self-protection</h2>
+        <form id="phase4-form" class="limits" autocomplete="off">
+          <label class="check wide"><input type="checkbox" name="app_window">
+            <span>Open TacoGuard in its own window
+              <span class="unit block">Off: the tray icon and the Start menu open TacoGuard in your web browser instead.</span></span></label>
+          <label class="check wide"><input type="checkbox" name="tray_enabled">
+            <span>Show the TacoGuard icon in the taskbar
+              <span class="unit block">Next to the clock: green when all is well, orange when something needs you, grey while protection is paused or off. Right-click it to pause, start Game mode or quit.</span></span></label>
+          <label class="check wide"><input type="checkbox" name="game_mode_auto">
+            <span>Start Game mode by itself during full-screen games and presentations
+              <span class="unit block">Scans wait, update checks wait and TacoGuard shows no pop-up notifications. Real-time checks keep running. If you turn Game mode off during a game, TacoGuard leaves it off for 2 hours.</span></span></label>
+          <label class="check wide"><input type="checkbox" name="self_protection">
+            <span>Self-protection
+              <span class="unit block">Programs without administrator rights can't end or freeze TacoGuard by accident or on purpose; an administrator still can. Quit it from the taskbar icon or from this page. TacoGuard also tells you when its own files or start-up entry are changed.</span></span></label>
+          <div class="actions"><button type="submit" class="btn primary">Save</button>
+            <span class="small" id="phase4-msg"></span></div>
+        </form>
+      </div>
+      <div class="panel">
+        <h2>Stop TacoGuard</h2>
+        <p class="muted">Stops TacoGuard's page and its real-time protection until you start TacoGuard again (from the Start menu, or by signing in to Windows again).</p>
+        <button type="button" class="btn quiet" id="btn-quit">Stop TacoGuard</button>
+      </div>
     </div>
-    <div class="panel">
-      <h2>Internet addresses TacoGuard uses</h2>
-      <p class="muted">This is the complete list. TacoGuard never uploads your files or anything about you.</p>
-      <div id="endpoints"></div>
-    </div>
-    <div class="panel">
-      <h2>Licenses and credits</h2>
-      <div id="licenses"></div>
-    </div>
-    <div class="panel">
-      <h2>Where things are kept</h2>
-      <dl class="kv" id="paths"></dl>
-    </div>
-    <div class="panel">
-      <h2>Stop TacoGuard's page</h2>
-      <p class="muted">Closes this page's local server, the same as pressing Ctrl+C in the TacoGuard window. Start TacoGuard again to come back.</p>
-      <button type="button" class="btn quiet" id="btn-quit">Stop the page</button>
+
+    <!-- Settings: about -->
+    <div class="set-section" data-section="about">
+      <div class="panel">
+        <h2>Where things are kept</h2>
+        <dl class="kv" id="paths"></dl>
+      </div>
+      <div class="panel">
+        <h2>Internet addresses TacoGuard uses</h2>
+        <p class="muted">This is the complete list. TacoGuard never uploads your files or anything about you.</p>
+        <div id="endpoints"></div>
+      </div>
+      <div class="panel">
+        <h2>Licenses and credits</h2>
+        <div id="licenses"></div>
+      </div>
     </div>
   </section>
 </main>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <dialog id="dialog">
   <form method="dialog" class="dialog-body">

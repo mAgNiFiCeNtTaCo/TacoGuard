@@ -132,7 +132,7 @@ def test_game_mode_skips_timed_checks_but_not_check_now(settings, store, tmp_pat
         assert fake.calls == 1                                     # still Game mode: skipped
         phase4.set_game_mode(store, False, manual=False)
         deadline = time.time() + 10
-        while fake.calls < 2 and time.time() < deadline:
+        while (fake.calls < 2 or up.status()["last_check"] <= first) and time.time() < deadline:   # the time is written just after the call
             time.sleep(0.05)
         assert fake.calls == 2 and up.status()["last_check"] > first   # ran once Game mode ended
     finally:

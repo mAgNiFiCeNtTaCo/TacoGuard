@@ -171,7 +171,7 @@ class Settings:
     ransomware_pause: bool = True             # pause the programs writing when a decoy is changed
     canary_folders: list = field(default_factory=list)  # [] = Documents, Desktop, Pictures, Downloads
     persistence_watch: bool = True            # report new start-up entries
-    realtime_max_file_size: int = 256 * 1024**2   # bigger new files: noted, "scan it from the Scan tab"
+    realtime_max_file_size: int = 256 * 1024**2   # bigger new files: noted, "scan it from the Scan page"
     realtime_clamav_second_opinion: bool = True   # start ClamAV only for a file another check flagged
     # ---- Phase 4 (contract: tacoguard/phase4.py) --------------------------------------------
     webblock_enabled: bool = True             # download bad-domain lists + watch for programs contacting them
@@ -182,6 +182,7 @@ class Settings:
     webblock_allow: list = field(default_factory=list)   # your "never block these sites" (domains)
     lookup_enabled: bool = True              # MalwareBazaar hash lookups for flagged files (needs the key)
     tray_enabled: bool = True                 # the icon in the taskbar's notification area
+    app_window: bool = True                   # open the page in TacoGuard's own window (appwindow.py), not the browser
     game_mode_auto: bool = True               # full-screen game / presentation -> Game mode on by itself
     self_protection: bool = True              # harden TacoGuard's own processes, watch its own files
     # ---- Phase 5 (tacoguard/phase5.py) ---------------------------------------------

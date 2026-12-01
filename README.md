@@ -51,7 +51,7 @@ While TacoGuard runs, a small background checker (the "guard") watches as things
   Desktop, Documents and your Startup folder are checked once they finish writing. Half-finished
   downloads are left alone until the browser finishes them.
 - **Newly started programs** are checked once (unchanged programs are remembered). A program with a
-  strong "malware" result is **paused** (frozen, not closed) and the Protection tab asks what to
+  strong "malware" result is **paused** (frozen, not closed) and the Protection page asks what to
   do: **Resume**, **End it** or **Quarantine**. A "suspicious" program is only reported.
 - **Ransomware decoys:** a few hidden, ordinary-looking files (a budget, a scan, a receipt) sit in
   Documents, Desktop, Pictures and Downloads. Nobody has a reason to change them; ransomware
@@ -64,7 +64,7 @@ While TacoGuard runs, a small background checker (the "guard") watches as things
   program it starts checked. Entries in your own account can be undone (and put back) from the
   page; system-wide ones need administrator rights, so the page says where Windows lets you change
   them.
-- **Controlled folder access:** the Protection tab explains Windows Security's own ransomware
+- **Controlled folder access:** the Protection page explains Windows Security's own ransomware
   protection and opens it for you. TacoGuard only reads that setting, never changes it.
 - **How programs behave:** TacoGuard looks at how each new program was started and reports the
   tricks malware uses: a document that starts PowerShell, a hidden PowerShell that downloads and
@@ -79,7 +79,7 @@ While TacoGuard runs, a small background checker (the "guard") watches as things
   in Documents, Desktop and Pictures (up to 25 MB each and 2 GB together unless you change it; not
   OneDrive, which keeps its own versions). A changed file is copied again once it has been quiet
   for a minute and still looks like its type; a file that suddenly doesn't (a scrambled .docx) keeps
-  its last good copy. On the Protection tab, **Look for damaged files** lists the files that were
+  its last good copy. On the Protection page, **Look for damaged files** lists the files that were
   scrambled or renamed away, and **Put back** restores them. The damaged version is moved aside,
   never deleted, and nothing is put back by itself. Ordinary programs running as you can't change
   or delete the copies (Windows refuses); a program with administrator rights still could. Copies
@@ -133,11 +133,11 @@ If TacoGuard isn't running, pages load as usual.
   usually lands: Downloads, Desktop, Documents, temporary files and your start-up folder. It runs
   only while TacoGuard is running (it adds no Windows scheduled task), waits for Game mode and a
   running scan to end, and waits up to a day for the charger on a laptop. **Quick scan** on the Scan
-  tab does the same at once.
+  page does the same at once; **Full scan** checks every hard drive.
 - **USB sticks:** when one is plugged in, TacoGuard scans it (or asks first, or does nothing: your
   choice in Settings).
 - **Outdated programs:** once a day TacoGuard asks Windows' own package tool (winget) which
-  installed programs have a newer version and lists them on the Protection tab, with browsers,
+  installed programs have a newer version and lists them on the Protection page, with browsers,
   PDF readers, archive tools and other favourites of attackers first. It never installs anything.
 - **MalwareBazaar lookup** (with your abuse.ch key): for a file TacoGuard flagged, its fingerprint
   (SHA-256) is looked up on MalwareBazaar, never the file or its name. A file listed there under a
@@ -188,8 +188,11 @@ py -3.14 -m venv .venv
 `--shortcut`, a Start-menu entry. Self-update works only on the installed copy. Start it from the
 Start menu, or run `%LOCALAPPDATA%\Programs\TacoGuard\TacoGuard.pyw`.
 
-The page opens in your browser at http://127.0.0.1:8799. Only this PC, and only your Windows
-account, can use it. The first time, press **Get signatures**. It downloads the ClamAV program
+TacoGuard opens in its own window, drawn by Microsoft Edge WebView2 (part of Windows 11). Without
+WebView2, or with **Open TacoGuard in its own window** switched off in Settings, the same page opens
+in your browser at http://127.0.0.1:8799. Only this PC, and only your Windows account, can use it.
+Closing the window leaves protection running; the tray icon or the Start menu opens it again. The
+first time, press **Get / refresh signatures** at the bottom of Home. It downloads the ClamAV program
 (about 215 MB), ClamAV's signatures and the YARA rules, checks each download, and keeps them in
 `D:\TacoGuard`.
 
@@ -210,6 +213,8 @@ python -m tacoguard selftest       check that this copy works
   the page, about 115 MB of memory. Checking new programs leaves memory behind, so for a minute or
   two after a busy moment it can use more; then the guard restarts itself (about two seconds) to
   give it back.
+- The window uses memory only while it is open (measured: two open windows together about 140 MB)
+  and none once you close it.
 - A scan runs at low priority and reads the disk at a capped speed, so games and other programs
   stay smooth. While ClamAV is loaded (during scans, and for 10 minutes after) it uses 1 to 1.7 GB
   of memory (more when it checks more files at once); it closes by itself after that.

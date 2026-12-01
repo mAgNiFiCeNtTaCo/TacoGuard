@@ -61,6 +61,12 @@ asks for exactly that: the rule's author and source stay visible.
 | MalwareBazaar hash exports (abuse.ch, run with Spamhaus) | The list of SHA-256 fingerprints of known malware, kept on your PC so known malware is recognised offline. Only works after you paste your own free abuse.ch key in Settings | abuse.ch Terms of Use (as above: not-for-profit use with your own key, never for AI training). abuse.ch asks that the full list is downloaded about once a day and the recent list in between: TacoGuard downloads the full list at most once every 24 hours and the recent list at most every 4 hours, and obeys the server's "wait" answer. It is not re-hosted: each user's own copy of TacoGuard downloads it with that user's key. Checked 2026-11-29 | https://bazaar.abuse.ch/export/, terms: https://abuse.ch/terms-of-use/ |
 | URLhaus (abuse.ch, run with Spamhaus) | The list of websites that spread malware: TacoGuard warns (and pauses a program that isn't a browser) when one is contacted, and blocks them in the hosts file if you turn that on. Only works after you paste your own free abuse.ch key in Settings | abuse.ch Terms of Use: free for not-for-profit use with your own key, within abuse.ch's limits (TacoGuard downloads at most every 30 minutes; abuse.ch asks for no more than every 5). The data may not be used to train or improve AI models, and TacoGuard does not use it that way. It is not re-hosted: each user's own copy of TacoGuard downloads it with that user's key. Checked 2026-11-26 | https://urlhaus.abuse.ch, terms: https://abuse.ch/terms-of-use/ |
 
+## Used in 0.6.0: the app window
+
+| What | Used for | License / terms | Where it comes from |
+|---|---|---|---|
+| Microsoft Edge WebView2 SDK 1.0.4370.26, `WebView2Loader.dll` (x64, Microsoft-signed), shipped in `tacoguard/data/webview2/` with its licence | Finds the WebView2 runtime that Windows 11 already has, so TacoGuard can show its page in its own window instead of a browser tab. Only the loader is shipped; the browser engine itself is Windows' own | BSD-style licence by Microsoft Corporation (`tacoguard/data/webview2/LICENSE.txt`): redistribution allowed with the copyright notice | https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26 |
+
 ## Looked at and not used
 
 | What | Why not |
