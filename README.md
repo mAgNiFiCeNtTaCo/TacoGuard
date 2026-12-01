@@ -1,11 +1,60 @@
-# TacoGuard
+<p align="center">
+  <img src="tacoguard/web/static/icon.png" width="96" height="96" alt="TacoGuard's shield">
+</p>
 
-A second-opinion malware scanner for Windows 11. It works next to Microsoft Defender, not
-instead of it: Defender keeps protecting the PC all the time, and TacoGuard checks files and
-folders with other open sources of signatures when you ask it to.
+<h1 align="center">TacoGuard</h1>
+
+<p align="center">
+  <b>A free second opinion next to Microsoft Defender, for Windows 11.</b><br>
+  Open-source scanners, real-time protection and ransomware safety copies, in a window of its own.
+</p>
+
+<p align="center">
+  <a href="https://github.com/mAgNiFiCeNtTaCo/TacoGuard/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/mAgNiFiCeNtTaCo/TacoGuard?label=download&color=1f5fae"></a>
+  <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/github/license/mAgNiFiCeNtTaCo/TacoGuard?color=green"></a>
+</p>
+
+<p align="center">
+  <a href="#getting-started">Download and install</a> ·
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="CHANGELOG.md">What's new</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/home-light.png">
+  <img alt="TacoGuard's Home page: You're protected, with tiles for real-time protection, websites, safety copies and updates" src="assets/screenshots/home-dark.png">
+</picture>
+
+TacoGuard works next to Microsoft Defender, not instead of it. Defender keeps protecting the PC
+all the time; TacoGuard adds other open sources of signatures and rules, watches for ransomware,
+and checks what you download and run.
 
 TacoGuard never turns off, weakens or changes Microsoft Defender or any Windows security setting,
 and never uploads your files.
+
+## At a glance
+
+| | |
+|---|---|
+| **Scanning** | ClamAV, YARA Forge rules and the EMBER2024 machine-learning model, inside zip, 7z and rar archives too; MalwareBazaar's fingerprint list with a free abuse.ch key |
+| **Real-time protection** | New downloads and programs checked as they appear; malware paused until you decide |
+| **Ransomware** | Hidden decoy files raise the alarm, and safety copies of your documents and pictures let you put them back |
+| **Websites** | An optional browser add-on warns about phishing and malware pages; with a free abuse.ch key, malware sites are blocked in every browser through the hosts file |
+| **Also watches** | New start-up entries, programs started in ways malware uses, USB sticks, programs with updates waiting |
+| **You decide** | Nothing is quarantined or deleted by itself; every result says which rule matched and how sure it is |
+| **Cost** | Free and open source (Apache-2.0); no TacoGuard account, no ads, and nothing about you is sent anywhere |
+
+## Screenshots
+
+| Protection | Scan |
+|---|---|
+| <img src="assets/screenshots/protection.png" alt="The Protection page: each real-time part with its state"> | <img src="assets/screenshots/scan.png" alt="The Scan page: quick scan, full scan, choose what to scan, recent scans"> |
+| **Settings** | **Home (light)** |
+| <img src="assets/screenshots/settings.png" alt="Settings, in sections: real-time protection, scans, websites, abuse.ch, updates, app, about"> | <img src="assets/screenshots/home-light.png" alt="The Home page in light colours"> |
+
+The pictures show a real copy's status; the scan history and alerts in them are examples, and the
+user name in paths is made up. The window follows Windows' light or dark setting.
 
 ## What it does
 
