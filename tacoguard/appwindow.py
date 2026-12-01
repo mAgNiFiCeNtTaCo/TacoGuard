@@ -6,9 +6,11 @@
         (settings.app_window is off, or this PC can't show the window: the default browser opens
         the page, as before 0.6.0).
     close_window(port) -> bool      asks the window for this port to close (the page is stopping)
-    find_window(port) -> int        its handle, 0 when none
+    find_window(port) -> int        its handle, 0 when none (a window of that class whose process
+                                    is this account's `-m tacoguard ... window --port N`)
     available() -> (bool, reason)   WebView2's loader file and runtime are there
     is_own_url(url, port) / is_external(url)   the navigation rules (pure; tests)
+    write_page_record / verified_page_pid      which process is TacoGuard's page (<data>\\window\\page.json)
 
     python -m tacoguard window --port N [--page-pid P]   the window process (run())
 
@@ -20,22 +22,28 @@ installed runtime. No other part of TacoGuard runs in this process: it is only a
 page at http://127.0.0.1:<port>/, which keeps all the rules it has (token, same-account check).
 
 Rules the window keeps:
+- It shows only the page process this data folder recorded (page.json: pid, port, start time,
+  written by serve in the folder only this account and administrators can change). Whatever else
+  answers on the port is never shown as TacoGuard.
 - Only TacoGuard's own page opens inside it. A link to any other http(s) address opens in the
-  default browser; any other kind of address (file:, ms-settings:, ...) is refused.
+  default browser, and the Windows Security link (SYSTEM_LINKS) opens Windows Security; any other
+  kind of address (file:, ms-settings:, data: other than its own waiting page, ...) is refused.
 - One window per port (a named mutex + the window class name carries the port). Opening again
-  brings the open window to the front.
+  brings the open window to the front; a window or lock of that name that another program holds
+  is ignored.
 - It closes by itself when the page stops: the page process asks it to (close_window), and it
-  watches the page process (or, started without one, the page's port) as a fallback.
+  waits on the recorded page process as a fallback.
 - Closing the window only closes the window: protection keeps running in the tray.
 - Size, position and maximised state are remembered in <data>\\window\\placement.json; WebView2's
   own files (cache, cookies of this one page) live in <data>\\window\\WebView2.
 - The title bar follows Windows' light / dark choice, and the page can switch it
-  (window.chrome.webview.postMessage({"theme": "dark" | "light"})).
+  (window.chrome.webview.postMessage(JSON.stringify({theme: "dark" | "light"}))).
 - Browser keys (F5, Ctrl+P, Ctrl+F, ...), developer tools and the browser's right-click menu
   are off; right-click still works in text boxes and on selected text.
 
 Cost: the window process is a small Python process (~20 MB); WebView2 adds its own helper
-processes while the window is open (typically 100-200 MB together), all gone when it closes.
+processes while the window is open (about 110 MB together, drawing without the graphics card:
+BROWSER_ARGS), all gone when it closes.
 """
 from __future__ import annotations
 
@@ -46,6 +54,7 @@ import logging.handlers
 import os
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import webbrowser
@@ -62,6 +71,10 @@ MIN_SIZE = (760, 520)
 LIGHT_BG = (0xF4, 0xF6, 0xF9)       # the page's --bg (style.css), so opening never flashes white
 DARK_BG = (0x0E, 0x11, 0x15)
 WATCH_MS = 2000                     # how often the window looks whether the page is still there
+ARGS_ENV = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
+# Drawing without the graphics card: one window measured 218-233 MB private with it (the GPU
+# process alone 108 MB) and 132-135 MB without, for the same processor time (2026-12-01).
+BROWSER_ARGS = ("--disable-gpu",)
 CREATE_NO_WINDOW = 0x08000000
 CREATE_NEW_PROCESS_GROUP = 0x00000200
 
@@ -103,10 +116,11 @@ def page_url(port: int) -> str:
 # navigation rules (pure; tests)
 # ---------------------------------------------------------------------------------------------
 def is_own_url(url: str, port: int) -> bool:
-    """True for TacoGuard's own page on this port (and the blank page the waiting text uses)."""
+    """True for TacoGuard's own page on this port (and about:blank). The window's own waiting
+    page (a data: address) is allowed separately, only right after the window asked for it."""
     if not url:
         return False
-    if url in ("about:blank",) or url.startswith("data:text/html"):
+    if url == "about:blank":
         return True
     try:
         parts = urlsplit(url)
@@ -118,11 +132,35 @@ def is_own_url(url: str, port: int) -> bool:
 
 def is_external(url: str) -> bool:
     """An address the default browser may open: http / https with a host, nothing else."""
+    return bool(external_address(url))
+
+
+def external_address(url: str) -> str:
+    """The address to hand to the default browser, rebuilt from its parts, or "" when it is not
+    plain http / https with a host, or holds control characters or spaces."""
+    if not url or any(ord(ch) < 33 or ord(ch) == 127 for ch in url):
+        return ""
     try:
-        parts = urlsplit(url or "")
+        parts = urlsplit(url)
     except ValueError:
-        return False
-    return parts.scheme in ("http", "https") and bool(parts.hostname)
+        return ""
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return ""
+    return parts.geturl()
+
+
+# Windows' own settings pages a TacoGuard page links to: opened as they are, nothing else of that kind.
+SYSTEM_LINKS = frozenset({"windowsdefender://ransomwareprotection"})
+
+
+def browser_arguments(existing: str) -> str:
+    """WebView2's extra browser arguments: any already set for this user, plus TacoGuard's own.
+    Remote debugging from an inherited setting is dropped (it would let a local program drive the page)."""
+    args = [a for a in (existing or "").split() if not a.lower().startswith("--remote-debugging")]
+    for a in BROWSER_ARGS:
+        if a not in args:
+            args.append(a)
+    return " ".join(args)
 
 
 def clamp_placement(saved: dict | None, screens: list[tuple[int, int, int, int]],
@@ -166,7 +204,6 @@ SWP_NOZORDER, SWP_NOACTIVATE = 0x0004, 0x0010
 MONITOR_DEFAULTTONEAREST = 2
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 ERROR_ALREADY_EXISTS = 183
-ASFW_ANY = 0xFFFFFFFF
 SYNCHRONIZE = 0x00100000
 WAIT_OBJECT_0 = 0
 COINIT_APARTMENTTHREADED = 0x2
@@ -237,6 +274,7 @@ def _u32():
         u = ctypes.WinDLL("user32", use_last_error=True)
         k = ctypes.WinDLL("kernel32", use_last_error=True)
         _sig(u.FindWindowW, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR)
+        _sig(u.FindWindowExW, wintypes.HWND, wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR)
         _sig(u.PostMessageW, wintypes.BOOL, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
         _sig(u.ShowWindow, wintypes.BOOL, wintypes.HWND, ctypes.c_int)
         _sig(u.IsIconic, wintypes.BOOL, wintypes.HWND)
@@ -247,12 +285,99 @@ def _u32():
     return _user32, _kernel32
 
 
+def is_window_command(cmdline: list[str], port: int) -> bool:
+    """True when a command line is TacoGuard's window for this port: python(w) -m tacoguard ...
+    window --port N. Another program may borrow the window's class name; it can't be this."""
+    if len(cmdline) < 5 or Path(cmdline[0]).name.lower() not in ("python.exe", "pythonw.exe"):
+        return False
+    if cmdline[1:3] != ["-m", "tacoguard"] or "window" not in cmdline:
+        return False
+    i = cmdline.index("window")
+    rest = cmdline[i + 1:]
+    return "--port" in rest and rest.index("--port") + 1 < len(rest) and rest[rest.index("--port") + 1] == str(int(port))
+
+
+def _is_own_window(hwnd: int, port: int) -> bool:
+    try:
+        import psutil
+        u, _ = _u32()
+        pid = wintypes.DWORD()
+        u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        p = psutil.Process(pid.value)
+        return p.username() == psutil.Process().username() and is_window_command(p.cmdline(), port)
+    except Exception:
+        return False
+
+
 def find_window(port: int) -> int:
+    """TacoGuard's own window for this port (checked by its process), or 0."""
     try:
         u, _ = _u32()
-        return int(u.FindWindowW(window_class(port), None) or 0)
+        hwnd = None
+        for _ in range(20):
+            hwnd = u.FindWindowExW(None, hwnd, window_class(port), None)
+            if not hwnd:
+                return 0
+            if _is_own_window(int(hwnd), port):
+                return int(hwnd)
+        return 0
     except OSError:
         return 0
+
+
+# ---- the page's record: which process is TacoGuard's page on which port ------------------------
+# Written by the page (serve) into the data folder, which only this Windows account and
+# administrators can change. Whatever else answers on the port is never shown as TacoGuard.
+def page_record_file(settings) -> Path:
+    return Path(settings.data_dir) / "window" / "page.json"
+
+
+def write_page_record(settings, port: int, pid: int) -> None:
+    try:
+        import psutil
+        rec = {"pid": int(pid), "port": int(port), "started": psutil.Process(int(pid)).create_time()}
+        f = page_record_file(settings)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps(rec), encoding="utf-8")
+        os.replace(tmp, f)
+    except Exception:
+        pass
+
+
+def listening_pid(port: int) -> int | None:
+    """The process listening on 127.0.0.1:port (a connect test is no use: Windows takes ~2 s to
+    refuse a connection to a closed local port)."""
+    try:
+        import psutil
+        for c in psutil.net_connections("tcp4"):
+            if c.laddr and c.laddr.port == int(port) and c.status == psutil.CONN_LISTEN and c.pid:
+                return int(c.pid)
+    except Exception:
+        pass
+    return None
+
+
+def record_matches(rec: dict | None, port: int, pid: int | None, started: float | None) -> bool:
+    try:
+        return bool(rec and pid and started is not None and int(rec["pid"]) == int(pid)
+                    and int(rec["port"]) == int(port) and abs(float(rec["started"]) - float(started)) < 2)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def verified_page_pid(settings, port: int) -> int | None:
+    """The page process on this port when it is the one the page recorded, else None."""
+    pid = listening_pid(port)
+    if not pid:
+        return None
+    try:
+        import psutil
+        rec = json.loads(page_record_file(settings).read_text(encoding="utf-8"))
+        started = psutil.Process(pid).create_time()
+    except Exception:
+        return None
+    return pid if record_matches(rec, port, pid, started) else None
 
 
 def focus_window(hwnd: int) -> bool:
@@ -315,6 +440,27 @@ def _window_python() -> str:
     return str(w if w.is_file() else exe)
 
 
+def _allow_to_front(pid: int) -> None:
+    """Let the new window process (and the interpreter a venv's python starts as its child) bring
+    its window to the front, without allowing every program to (ASFW_ANY)."""
+    def work():
+        try:
+            import psutil
+            u, _ = _u32()
+            u.AllowSetForegroundWindow(pid)
+            p = psutil.Process(pid)
+            for _ in range(30):
+                kids = p.children(recursive=True)
+                for k in kids:
+                    u.AllowSetForegroundWindow(k.pid)
+                if kids:
+                    return
+                time.sleep(0.1)
+        except Exception:
+            pass
+    threading.Thread(target=work, name="window-front", daemon=True).start()
+
+
 def window_command(settings, port: int, page_pid: int | None = None) -> list[str]:
     cmd = [_window_python(), "-m", "tacoguard", "--data", str(settings.data_dir), "window", "--port", str(int(port))]
     if page_pid:
@@ -343,17 +489,15 @@ def open_window(settings, port: int, page_pid: int | None = None, log=None, *, p
                 log.info("app window not available (%s): opening the browser", why)
             browser(url)
             return "browser"
-        try:
-            _u32()[0].AllowSetForegroundWindow(ASFW_ANY)   # let the new window come to the front
-        except OSError:
-            pass
         pkg_parent = str(Path(__file__).resolve().parents[1])
         env = dict(os.environ)
         env["PYTHONPATH"] = pkg_parent + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-        (popen or subprocess.Popen)(window_command(settings, port, page_pid), cwd=pkg_parent, env=env,
-                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.DEVNULL, close_fds=True,
-                                    creationflags=CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
+        proc = (popen or subprocess.Popen)(window_command(settings, port, page_pid), cwd=pkg_parent, env=env,
+                                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                           stderr=subprocess.DEVNULL, close_fds=True,
+                                           creationflags=CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
+        if getattr(proc, "pid", None):
+            _allow_to_front(int(proc.pid))
         return "started"
     except Exception:
         if log:
@@ -393,7 +537,8 @@ SET_PUT_DEFAULT_SCRIPT_DIALOGS, SET_PUT_STATUS_BAR, SET_PUT_DEVTOOLS = 8, 10, 12
 SET_PUT_CONTEXT_MENUS, SET_PUT_HOST_OBJECTS, SET_PUT_ZOOM, SET_PUT_ERROR_PAGE = 14, 16, 18, 20
 SET3_PUT_ACCELERATOR_KEYS = 24
 NSA_GET_URI, NSA_PUT_CANCEL = 3, 8
-NCA_GET_IS_SUCCESS = 3
+NCA_GET_IS_SUCCESS, NCA_GET_WEB_ERROR_STATUS = 3, 4
+WEB_ERROR_OPERATION_CANCELED = 14       # COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED
 NWA_GET_URI, NWA_PUT_HANDLED = 3, 6
 WMA_TRY_GET_STRING = 5
 PROCESS_FAILED_KIND_BROWSER_EXITED = 0
@@ -537,6 +682,7 @@ class AppWindow:
         self.page_handle = None
         self.last_lookup = -1e9
         self.closing = False
+        self.waiting_asked = False
         self.dark = windows_dark_mode()
         self.exit_code = 0
         self.u = ctypes.WinDLL("user32", use_last_error=True)
@@ -585,16 +731,26 @@ class AppWindow:
 
     # ---- start ----------------------------------------------------------------------------
     def run(self) -> int:
+        # only the page TacoGuard recorded is shown: never whatever else answers on the port
+        pid = verified_page_pid(self.settings, self.port)
+        if not pid or (self.page_pid and int(self.page_pid) != pid):
+            self.log.warning("no TacoGuard page of this data folder listens on port %s (listener %s, "
+                             "asked for %s): not opening", self.port, listening_pid(self.port), self.page_pid)
+            return 5
+        self.page_pid = pid
         mutex = self.k.CreateMutexW(None, False, f"Local\\{window_class(self.port)}")
         if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
-            # another window process for this port is starting or open: show that one
+            # another window process for this port is starting or open: show that one. A name
+            # another program took is no reason to stay away: with no window of ours, open one.
             for _ in range(50):
-                hwnd = self.u.FindWindowW(window_class(self.port), None)
+                hwnd = find_window(self.port)
                 if hwnd:
                     focus_window(hwnd)
-                    break
+                    if mutex:
+                        self.k.CloseHandle(mutex)
+                    return 0
                 time.sleep(0.1)
-            return 0
+            self.log.warning("the window lock was taken but no TacoGuard window exists: opening one")
         try:
             return self._run()
         finally:
@@ -720,6 +876,8 @@ class AppWindow:
                       wintypes.LPCWSTR, ctypes.c_void_p, ctypes.c_void_p)
         udf = self.folder / "WebView2"
         udf.mkdir(parents=True, exist_ok=True)
+        # read by WebView2 when the environment is made; this process only starts this one window
+        os.environ[ARGS_ENV] = browser_arguments(os.environ.get(ARGS_ENV, ""))
         h = self._keep(ComHandler(IID_EnvCompleted, INVOKE_HR_PTR, self._env_ready))
         com_check(create(None, str(udf), None, h.ptr), "CreateCoreWebView2EnvironmentWithOptions")
 
@@ -802,14 +960,18 @@ class AppWindow:
         return take_string(out.value)
 
     def _open_external(self, url: str) -> None:
-        if is_external(url):
-            self.log.info("opening in the default browser: %s", url[:200])
-            ctypes.windll.shell32.ShellExecuteW(None, "open", url, None, None, SW_SHOWNORMAL)
+        target = url if url in SYSTEM_LINKS else external_address(url)
+        if target:
+            self.log.info("opening outside the window: %s", target[:200])
+            ctypes.windll.shell32.ShellExecuteW(None, "open", target, None, None, SW_SHOWNORMAL)
         else:
             self.log.info("refused to open: %s", url[:200])
 
     def _on_navigation_starting(self, sender, args):
         uri = self._get_string(args, NSA_GET_URI)
+        if uri.startswith("data:") and self.waiting_asked:
+            self.waiting_asked = False          # the waiting page this window just asked for
+            return 0
         if not is_own_url(uri, self.port):
             com_call(args, NSA_PUT_CANCEL, HRESULT, (wintypes.BOOL,), True)
             self._open_external(uri)
@@ -818,10 +980,16 @@ class AppWindow:
     def _on_navigation_completed(self, sender, args):
         ok = wintypes.BOOL()
         com_call(args, NCA_GET_IS_SUCCESS, HRESULT, (ctypes.POINTER(wintypes.BOOL),), ctypes.byref(ok))
-        if not ok.value and not self.closing:
-            # the page isn't answering (still starting, or stopped): a calm waiting page that retries
-            html = WAITING_PAGE % json.dumps(self.url)
-            com_call(self.webview, WV_NAVIGATE_TO_STRING, HRESULT, (wintypes.LPCWSTR,), html)
+        if ok.value or self.closing:
+            return 0
+        status = ctypes.c_int(0)
+        com_call(args, NCA_GET_WEB_ERROR_STATUS, HRESULT, (ctypes.POINTER(ctypes.c_int),), ctypes.byref(status))
+        if status.value == WEB_ERROR_OPERATION_CANCELED:
+            return 0                            # a link this window sent elsewhere: the page stays
+        # the page isn't answering (still starting, or stopped): a calm waiting page that retries
+        html = WAITING_PAGE % json.dumps(self.url)
+        self.waiting_asked = True
+        com_call(self.webview, WV_NAVIGATE_TO_STRING, HRESULT, (wintypes.LPCWSTR,), html)
         return 0
 
     def _on_new_window(self, sender, args):
@@ -871,29 +1039,15 @@ class AppWindow:
         except OSError:
             pass
 
-    def _find_page_pid(self) -> int | None:
-        """The process listening on the page's port (started without --page-pid: the Start menu
-        while TacoGuard already ran). A connect test is no use here: Windows takes ~2 s to refuse
-        a connection to a closed local port."""
-        try:
-            import psutil
-            for c in psutil.net_connections("tcp4"):
-                if c.laddr and c.laddr.port == self.port and c.status == psutil.CONN_LISTEN and c.pid:
-                    return int(c.pid)
-        except Exception:
-            pass
-        return None
-
     def _page_gone(self) -> bool:
         if not self.page_handle:
+            # no handle to wait on (OpenProcess refused): look every 10 s whether the recorded
+            # page still listens; the lookup itself costs ~20 ms
             now = time.monotonic()
             if now - self.last_lookup < 10:
                 return False
             self.last_lookup = now
-            pid = self._find_page_pid()
-            if pid:
-                self.page_handle = self.k.OpenProcess(SYNCHRONIZE, False, pid) or None
-            return False
+            return verified_page_pid(self.settings, self.port) != self.page_pid
         return self.k.WaitForSingleObject(self.page_handle, 0) == WAIT_OBJECT_0
 
     def close(self) -> None:

@@ -3870,13 +3870,22 @@ def serve(settings, open_browser: bool = True, guard: bool | None = None) -> int
             print(f"TacoGuard is already running at {url}")
             if open_browser:
                 from .. import appwindow
-                appwindow.open_window(settings, port)   # brings its window to the front, or opens one
+                pid = appwindow.verified_page_pid(settings, port)
+                if pid:
+                    appwindow.open_window(settings, port, page_pid=pid)   # its window to the front, or a new one
+                else:
+                    # something answers like TacoGuard but isn't the page this data folder recorded
+                    # (another account's copy, an older version): the browser, with its address bar
+                    print("It could not be confirmed as this copy's page, so it opens in your browser.")
+                    webbrowser.open(url)
             return 0
         print(f"Port {port} is already used by another program, so TacoGuard's page can't start.\n"
               f"Close that program, or start TacoGuard on another port: "
               f"python -m tacoguard serve --port {port + 1}")
         return 1
     url = f"http://127.0.0.1:{app.port}/"
+    from .. import appwindow
+    appwindow.write_page_record(settings, app.port, os.getpid())   # which process the window may trust
     app.startup()
     app.start_updates()   # finishes an update cut off last time, then checks (settings.auto_update)
     if guard:

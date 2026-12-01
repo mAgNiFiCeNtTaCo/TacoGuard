@@ -213,8 +213,9 @@ python -m tacoguard selftest       check that this copy works
   the page, about 115 MB of memory. Checking new programs leaves memory behind, so for a minute or
   two after a busy moment it can use more; then the guard restarts itself (about two seconds) to
   give it back.
-- The window uses memory only while it is open (measured: two open windows together about 140 MB)
-  and none once you close it.
+- The window uses memory only while it is open (measured: about 130 MB; it draws without the graphics
+  card, which saved about 90 MB) and none once you close it. Protection keeps running with the
+  window closed.
 - A scan runs at low priority and reads the disk at a capped speed, so games and other programs
   stay smooth. While ClamAV is loaded (during scans, and for 10 minutes after) it uses 1 to 1.7 GB
   of memory (more when it checks more files at once); it closes by itself after that.
