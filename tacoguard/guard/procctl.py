@@ -23,6 +23,7 @@ import ctypes
 import os
 import re
 import threading
+import time
 from ctypes import wintypes
 from dataclasses import dataclass
 
@@ -115,6 +116,143 @@ def _interpreters() -> set[str]:
     return out
 
 
+def _exe_of(pid: int) -> str:
+    """The program file of a running process through one cheap Windows call ("" when Windows
+    doesn't tell a normal account, e.g. protected system processes)."""
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                               ctypes.POINTER(wintypes.DWORD)]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+    if not h:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(32768)
+        n = wintypes.DWORD(32768)
+        return buf.value if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) else ""
+    finally:
+        k32.CloseHandle(h)
+
+
+def parent_and_start(pid: int) -> tuple[int, float] | None:
+    """(parent's process id, start time as epoch seconds) of one running process through two cheap
+    Windows calls, or None when Windows doesn't let a normal account open it. psutil answers the
+    same from a list of EVERY process (12 to 18 ms each time, measured 2026-11-30)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class PBI(ctypes.Structure):
+        _fields_ = [("ExitStatus", ctypes.c_void_p), ("PebBaseAddress", ctypes.c_void_p),
+                    ("AffinityMask", ctypes.c_void_p), ("BasePriority", ctypes.c_void_p),
+                    ("UniqueProcessId", ctypes.c_void_p), ("InheritedFromUniqueProcessId", ctypes.c_void_p)]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    ntdll = ctypes.WinDLL("ntdll")
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+    ntdll.NtQueryInformationProcess.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.ULONG,
+                                                ctypes.POINTER(wintypes.ULONG)]
+    ntdll.NtQueryInformationProcess.restype = ctypes.c_long
+    h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+    if not h:
+        return None
+    try:
+        info, got = PBI(), wintypes.ULONG()
+        if ntdll.NtQueryInformationProcess(h, 0, ctypes.byref(info), ctypes.sizeof(info), ctypes.byref(got)) != 0:
+            return None
+        made, a, b, c = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
+        if not k32.GetProcessTimes(h, ctypes.byref(made), ctypes.byref(a), ctypes.byref(b), ctypes.byref(c)):
+            return None
+        ticks = (made.dwHighDateTime << 32) | made.dwLowDateTime
+        return int(info.InheritedFromUniqueProcessId or 0), (ticks - 116444736000000000) / 1e7
+    finally:
+        k32.CloseHandle(h)
+
+
+def _own_from_parent_map(me: int, ppids: dict, known: set, clam_dir: str) -> set[int]:
+    """tacoguard_pids' rules, looking closely only at the processes that can matter (this
+    process's own chain of starters, what those started, and programs named like ClamAV's).
+
+    Measured 2026-11-29 on a PC with 400 programs running, several of them starting every
+    second: asking psutil for name + parent + start time of EVERY program cost about 25 ms for
+    each program started since the last look (psutil builds a parent map per program, and reads
+    start times of system programs the slow way): 10 s for a first look, and 1 to 2.5% of a
+    processor core for the guard's part that asked once a minute. One parent map (18 ms) plus a
+    handful of close looks is under 50 ms."""
+    out = {me}
+    procs: dict[int, psutil.Process | None] = {}
+    times: dict[int, float] = {}
+    verdict: dict[int, bool] = {}
+
+    def proc(pid: int):
+        if pid not in procs:
+            try:
+                procs[pid] = psutil.Process(pid)
+            except (psutil.Error, OSError, ValueError):
+                procs[pid] = None
+        return procs[pid]
+
+    def started(pid: int) -> float:
+        if pid not in times:
+            p = proc(pid)
+            try:
+                times[pid] = float(p.create_time()) if p is not None else 0.0
+            except (psutil.Error, OSError):
+                times[pid] = 0.0
+        return times[pid]
+
+    def ours_python(pid: int) -> bool:
+        if pid not in verdict:
+            ok = False
+            exe = _exe_of(pid)
+            if exe and _PYTHON_NAME.match(os.path.basename(exe).lower()) \
+                    and os.path.normcase(os.path.abspath(exe)) in known:
+                p = proc(pid)
+                try:
+                    ok = p is not None and "tacoguard" in " ".join(p.cmdline()).lower()
+                except (psutil.Error, OSError):
+                    ok = False
+            verdict[pid] = ok
+        return verdict[pid]
+
+    def parent_of(pid: int) -> int:
+        ppid = int(ppids.get(pid) or 0)
+        # Windows reuses pids: a "parent" that started after its child is someone else
+        if not ppid or ppid == pid or ppid not in ppids or started(ppid) > started(pid):
+            return 0
+        return ppid
+
+    pid = parent_of(me)
+    while pid and pid not in out and ours_python(pid):          # who started this process
+        out.add(pid)
+        pid = parent_of(pid)
+    children: dict[int, list[int]] = {}
+    for kid, pp in ppids.items():
+        if pp and pp != kid:
+            children.setdefault(int(pp), []).append(int(kid))
+    todo = list(out)
+    while todo:                                                 # what those started
+        parent = todo.pop()
+        for kid in children.get(parent, []):
+            if kid not in out and ours_python(kid) and parent_of(kid) == parent:
+                out.add(kid)
+                todo.append(kid)
+    if clam_dir:
+        for pid in ppids:
+            if pid in out or pid in (0, 4):
+                continue
+            exe = _exe_of(pid)
+            if exe and os.path.basename(exe).lower() in CLAMAV_NAMES and _under(exe, clam_dir):
+                out.add(pid)
+    return out
+
+
 def tacoguard_pids(engines_dir=None) -> set[int]:
     """TacoGuard's own processes, never paused or ended. Found by who started whom, never by name
     alone (a program can call itself python.exe and put "tacoguard" on its command line):
@@ -132,6 +270,12 @@ def tacoguard_pids(engines_dir=None) -> set[int]:
     engines = str(engines_dir) if engines_dir else _default_engines_dir()
     clam_dir = os.path.join(engines, "clamav") if engines else ""
     known = _interpreters()
+    try:
+        ppids = dict(psutil._psplatform.ppid_map())      # one Windows call for every program
+    except Exception:
+        ppids = None
+    if ppids:
+        return _own_from_parent_map(me, ppids, known, clam_dir)
     try:
         procs = {p.pid: p for p in psutil.process_iter(["name", "ppid", "create_time"])}
     except psutil.Error:
@@ -186,6 +330,26 @@ def tacoguard_pids(engines_dir=None) -> set[int]:
         except (psutil.Error, OSError):
             continue
     return out
+
+
+_OWN_LOCK = threading.Lock()
+_OWN: dict = {"key": None, "at": 0.0, "pids": set()}
+OWN_MAX_AGE_S = 60.0
+
+
+def own_pids(engines_dir=None, max_age: float = OWN_MAX_AGE_S, fresh: bool = False) -> set[int]:
+    """tacoguard_pids(), shared by the guard's parts and at most max_age seconds old (each part
+    used to build its own list once a minute). fresh=True asks again now: always before a pause."""
+    key = str(engines_dir or "")
+    now = time.monotonic()
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        fresh = True                   # tests swap tacoguard_pids: never an answer from another test
+    with _OWN_LOCK:
+        if not fresh and _OWN["key"] == key and _OWN["at"] and now - _OWN["at"] <= max_age:
+            return set(_OWN["pids"])
+        pids = tacoguard_pids(engines_dir=engines_dir)
+        _OWN.update(key=key, at=time.monotonic(), pids=set(pids))
+        return set(pids)
 
 
 def pause_allowed(pid: int) -> bool:

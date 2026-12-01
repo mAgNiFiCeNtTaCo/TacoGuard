@@ -140,6 +140,13 @@ program (procctl.suspend) under the rules below, and create / re-create its own 
             Task Manager > Startup apps" etc.).
         restore(key) -> str   puts an undone entry back.  keep(key) -> None   accepts it (state "kept").
 
+== Phase 5 parts (contract: tacoguard/phase5.py) ==
+    guard/behavior.py  BehaviorWatcher: part "behavior", reports how programs start (never pauses).
+    guard/rollback.py  SafetyCopies: part "rollback", safety copies of documents and pictures;
+                       rollback.damaged / restore / forget_all are called by the page on a user click.
+    Tests: the `settings` fixture switches both off; rollback never uses this PC's own folders
+    under pytest (tests name temp folders in settings.rollback_folders).
+
 == guard/notify.py (Helper L) ==
     notify(title, message, url=None) -> bool    Windows notification (toast) for a guard event,
         rate-limited (max 1 per 10 s; the rest are merged "and 3 more"). Never raises.

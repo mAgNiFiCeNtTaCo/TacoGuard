@@ -42,10 +42,11 @@ from .. import __version__, config, setup_fetch
 from . import signed, sources
 from .signed import UpdateRejected
 
-COMPONENTS = ("clamav_signatures", "yara_rules", "ml_model", "app", "web_lists")
+COMPONENTS = ("clamav_signatures", "yara_rules", "ml_model", "app", "web_lists", "malware_hashes")
 STAGED_COMPONENTS = ("clamav_signatures", "yara_rules", "ml_model")   # swapped by this updater
 LABELS = {"clamav_signatures": "ClamAV signatures", "yara_rules": "YARA rules",
-          "ml_model": "machine-learning model", "app": "TacoGuard app", "web_lists": "website lists"}
+          "ml_model": "machine-learning model", "app": "TacoGuard app", "web_lists": "website lists",
+          "malware_hashes": "malware fingerprints"}
 MAX_ROOT_STEPS = 64
 PENDING_POLL_S = 30
 GAME_MODE_RETRY_S = 60
@@ -218,6 +219,7 @@ class Updater:
         self.source = source if source is not None else sources.GitHubReleaseSource(config.RELEASE_REPO)
         self.ml_self_test = None          # tests may set a callable(folder); default: detect.ml.self_test
         self.web_lists_refresh = None     # tests may set a callable(settings, store, progress) -> dict
+        self.malware_hashes_refresh = None    # the same for the Phase 5 fingerprint list
         self._lock = threading.Lock()     # guards _status / _pending
         self._check_lock = threading.Lock()
         self._swap_lock = threading.Lock()
@@ -485,6 +487,7 @@ class Updater:
                 self._guard(name, step)
             self._check_own_channel()
             self._guard("web_lists", self._check_web_lists)
+            self._guard("malware_hashes", self._check_malware_hashes)
             with self._lock:
                 self._status["last_check"] = time.time()
             self.apply_pending()
@@ -654,6 +657,32 @@ class Updater:
             state, last_error = "ok", ""
         extra = {"updated": time.time()} if res.get("changed") else {}
         self._set(name, state=state, message=message, last_error=last_error, version=version, **extra)
+
+    def _check_malware_hashes(self) -> None:
+        """Phase 5: detect.bazaar_hashes.refresh downloads, checks and swaps MalwareBazaar's list
+        of known-malware fingerprints itself (it never raises, and it limits itself to abuse.ch's
+        fair-use rules); this maps its answer to the component's state."""
+        name = "malware_hashes"
+        if not getattr(self.settings, "malware_hashes", True):
+            self._set(name, state="off", message="The malware fingerprint list is turned off in Settings.",
+                      last_error="")
+            return
+        refresh = self.malware_hashes_refresh
+        if refresh is None:
+            if os.environ.get("PYTEST_CURRENT_TEST"):
+                return                    # tests name their own refresh; never the real download
+            from ..detect import bazaar_hashes
+            refresh = bazaar_hashes.refresh
+        res = refresh(self.settings, self.store, self._progress(name)) or {}
+        state = str(res.get("state") or "error")
+        message = str(res.get("message") or "")
+        count = int(res.get("count") or 0)
+        version = f"{count:,} fingerprints" if count else ""
+        if state == "no_key":
+            state = "off"
+        extra = {"updated": float(res.get("updated") or time.time())} if res.get("changed") else {}
+        self._set(name, state=state if state in ("ok", "offline", "error", "off") else "error",
+                  message=message, last_error=message if state == "error" else "", version=version, **extra)
 
     # ---- TacoGuard's own channel (ML model + app) ----------------------------------------
     def _check_own_channel(self) -> None:

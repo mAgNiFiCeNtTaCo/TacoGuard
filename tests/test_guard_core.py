@@ -751,7 +751,8 @@ def test_guard_start_stop_and_heartbeat_shape(settings, store, watched, det, fas
         assert set(hb) == {"pid", "started", "heartbeat", "version", "parts", "notes"}
         assert hb["notes"] == []
         assert hb["pid"] == os.getpid() and hb["version"]
-        assert set(hb["parts"]) == {"folders", "processes", "ransomware", "persistence", "web"}
+        assert set(hb["parts"]) == {"folders", "processes", "ransomware", "persistence", "web",
+                                    "behavior", "rollback"}
         for part in hb["parts"].values():
             assert set(part) == {"state", "message", "watched", "checked"}
         assert hb["parts"]["folders"]["state"] == "on"
@@ -1022,7 +1023,7 @@ def test_real_yara_works_from_every_part_thread(settings, store, watched, fast_g
     g = service.Guard(settings, store)
     g.start()
     try:
-        assert [d.name for d in g.checker.detectors] == ["hash", "yara"]
+        assert [d.name for d in g.checker.detectors] == ["hash", "bazaar", "yara"]
         (watched / "a.exe").write_bytes(sample_bytes())             # the folder part's thread
         assert wait_for(lambda: len(events(store)) == 1, timeout=10)
         exe = fake_program(tmp_path)

@@ -85,19 +85,21 @@ def test_version_changes_with_the_lists(settings):
 
 
 def test_load_detectors_order_and_switches(settings):
-    assert [d.name for d in load_detectors(settings)] == ["hash", "yara", "ml", "clamav"]
+    assert [d.name for d in load_detectors(settings)] == ["hash", "bazaar", "yara", "ml", "clamav"]
     settings.clamav_enabled = False
     settings.yara_enabled = False
     settings.ml_enabled = False
+    assert [d.name for d in load_detectors(settings)] == ["hash", "bazaar"]
+    settings.malware_hashes = False
     assert [d.name for d in load_detectors(settings)] == ["hash"]
 
 
 def test_signature_status_is_cheap_and_plain(settings):
     st = signature_status(settings)
-    assert set(st) == {"hash", "yara", "ml", "clamav", "sig_version"}
+    assert set(st) == {"hash", "bazaar", "yara", "ml", "clamav", "sig_version"}
     assert st["yara"]["ready"] is False
     assert st["yara"]["message"] == "Not downloaded yet: press Get signatures."
     assert st["clamav"]["ready"] is False
     assert "press Get signatures" in st["clamav"]["message"]
     assert st["ml"]["ready"] is False
-    assert st["sig_version"].count("|") == 3
+    assert st["sig_version"].count("|") == 3      # the MalwareBazaar list is left out

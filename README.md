@@ -66,6 +66,24 @@ While TacoGuard runs, a small background checker (the "guard") watches as things
   them.
 - **Controlled folder access:** the Protection tab explains Windows Security's own ransomware
   protection and opens it for you. TacoGuard only reads that setting, never changes it.
+- **How programs behave:** TacoGuard looks at how each new program was started and reports the
+  tricks malware uses: a document that starts PowerShell, a hidden PowerShell that downloads and
+  runs something, a script started out of a zip file or the Downloads folder, a Windows tool
+  fetching code from the internet, a program removing Windows' restore copies (what ransomware
+  does first), a program named like a document (`invoice.pdf.exe`) or like a Windows system
+  program in the wrong folder, and a command that switches Windows Defender's protection off.
+  It reports and explains; it never blocks or ends a program, because several of these tools are
+  Windows' own and a rule can be wrong. A program that starts and ends within half a second can be
+  missed.
+- **Safety copies (ransomware rollback):** TacoGuard keeps a copy of the documents and pictures
+  in Documents, Desktop and Pictures (up to 25 MB each and 2 GB together unless you change it; not
+  OneDrive, which keeps its own versions). A changed file is copied again once it has been quiet
+  for a minute and still looks like its type; a file that suddenly doesn't (a scrambled .docx) keeps
+  its last good copy. On the Protection tab, **Look for damaged files** lists the files that were
+  scrambled or renamed away, and **Put back** restores them. The damaged version is moved aside,
+  never deleted, and nothing is put back by itself. Ordinary programs running as you can't change
+  or delete the copies (Windows refuses); a program with administrator rights still could. Copies
+  stay on this PC in TacoGuard's data folder.
 
 TacoGuard never quarantines or deletes anything by itself: it pauses, reports and waits for you.
 Alerts also show as Windows notifications when notifications are switched on in Windows' settings.
@@ -91,8 +109,36 @@ Alerts also show as Windows notifications when notifications are switched on in 
   there TacoGuard can't notice visits, and your browser's own phishing protection is what covers
   phishing sites.)
 
+### Browser add-on
+
+The folder `browser-extension` (TacoGuard also copies it into its data folder) holds a small add-on
+for Chrome, Edge, Brave and Firefox. Before a page shows, it asks TacoGuard on your own PC whether
+the site's name is on the phishing or malware list and shows a warning page if it is, with **Go
+back** and **Open it anyway**. Only the site's name is asked, it goes to `127.0.0.1` (this PC) and
+nowhere else, and TacoGuard doesn't write it down. This is how the long phishing list is used
+without slowing Windows down. The add-on isn't in the browsers' stores yet: you load it yourself
+(4 steps, in the folder's README), and the browser may remind you that it runs in developer mode.
+If TacoGuard isn't running, pages load as usual.
+
 ### More
 
+- **MalwareBazaar's list, offline** (with your abuse.ch key): the SHA-256 fingerprints of every
+  file in MalwareBazaar's collection (over a million) are kept on this PC (the whole list at most
+  once a day, new additions every few hours), so any scan or real-time check notices a file that
+  is in the collection without asking anyone. On its own that makes a file **suspicious**, not
+  malware: the collection also holds harmless files that malware brought along. The lookup above
+  then tells whether MalwareBazaar knows it under a malware name. A file with a valid digital
+  signature is not counted.
+- **Timed quick scan:** once a week (or every day, or never) TacoGuard scans the places malware
+  usually lands: Downloads, Desktop, Documents, temporary files and your start-up folder. It runs
+  only while TacoGuard is running (it adds no Windows scheduled task), waits for Game mode and a
+  running scan to end, and waits up to a day for the charger on a laptop. **Quick scan** on the Scan
+  tab does the same at once.
+- **USB sticks:** when one is plugged in, TacoGuard scans it (or asks first, or does nothing: your
+  choice in Settings).
+- **Outdated programs:** once a day TacoGuard asks Windows' own package tool (winget) which
+  installed programs have a newer version and lists them on the Protection tab, with browsers,
+  PDF readers, archive tools and other favourites of attackers first. It never installs anything.
 - **MalwareBazaar lookup** (with your abuse.ch key): for a file TacoGuard flagged, its fingerprint
   (SHA-256) is looked up on MalwareBazaar, never the file or its name. A file listed there under a
   malware name and without a valid digital signature counts as malware; otherwise the listing is shown

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TacoGuard website check: options</title>
+<link rel="stylesheet" href="pages.css">
+</head>
+<body class="options">
+<main>
+  <label for="port">TacoGuard's port on this PC</label>
+  <input id="port" type="number" min="1024" max="65535" step="1" value="8799">
+  <p class="small">Leave this at 8799 unless you started TacoGuard on another port. The add-on only ever
+  talks to this PC (127.0.0.1).</p>
+  <div class="buttons">
+    <button id="save" class="main" type="button">Save</button>
+    <button id="test" type="button">Test the connection</button>
+  </div>
+  <p id="status" class="small" role="status"></p>
+</main>
+<script src="options.js"></script>
+</body>
+</html>

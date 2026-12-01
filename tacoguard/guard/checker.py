@@ -84,7 +84,7 @@ class RealtimeChecker:
             self.detectors = first
             if clam and not self._clam_open:      # never drop a running clamd
                 self._clam = clam[0]
-            self.sig_version = "|".join(_version(d) for d in first)
+            self.sig_version = "|".join(_version(d) for d in first if not getattr(d, "cache_neutral", False))
 
     def call(self, fn, *args):
         """Runs fn(*args) on the engine thread and returns its result (or raises its error)."""

@@ -17,6 +17,10 @@ from tacoguard.store import Store  # noqa: E402
 def settings(tmp_path) -> Settings:
     """Settings pointing at a fresh temp data folder (never the real D:\\TacoGuard)."""
     s = Settings(data_dir=str(tmp_path / "data"))
+    # Phase 5 parts that look at this PC itself (running programs, your Documents) are off unless
+    # a test switches them on with its own temp folders.
+    s.behavior_watch = False
+    s.rollback_enabled = False
     s.ensure_dirs()
     return s
 

@@ -560,6 +560,23 @@ def _order_newest_first(new: list[str], new_hashes: array, prev_folder: Path) ->
     return out if len(out) == len(new) else new
 
 
+SWAP_TRIES = 20          # x 0.1 s: Windows won't rename a folder while a file in it is being read
+
+
+def _replace(src: Path, dst: Path) -> None:
+    """os.replace that waits out a reader: the guard, the page (the browser add-on's check) and a
+    scan may be reading a list file for a few milliseconds just when the lists are swapped
+    (found 2026-11-29: "Access is denied" under 8 reading threads)."""
+    for attempt in range(SWAP_TRIES):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if attempt == SWAP_TRIES - 1:
+                raise
+            time.sleep(0.1)
+
+
 def _swap(settings, source: str, new: Path) -> None:
     cur, prev = current_dir(settings, source), previous_dir(settings, source)
     cur.parent.mkdir(parents=True, exist_ok=True)
@@ -567,12 +584,17 @@ def _swap(settings, source: str, new: Path) -> None:
     trash = prev.with_name(prev.name + ".trash")
     shutil.rmtree(trash, ignore_errors=True)
     if prev.exists():
-        os.replace(prev, trash)
+        _replace(prev, trash)
     had = cur.exists()
     if had:
-        os.replace(cur, prev)
+        try:
+            _replace(cur, prev)
+        except OSError:
+            if trash.exists() and not prev.exists():
+                os.replace(trash, prev)          # nothing changed: the last good lists stay
+            raise
     try:
-        os.replace(new, cur)
+        _replace(new, cur)
     except OSError:
         if had and prev.exists() and not cur.exists():
             os.replace(prev, cur)

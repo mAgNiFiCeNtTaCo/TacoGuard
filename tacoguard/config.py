@@ -89,9 +89,14 @@ ENDPOINTS = [
     {
         "host": "mb-api.abuse.ch",
         "why": "Looks up the fingerprint (SHA-256 hash) of a file TacoGuard flagged on MalwareBazaar, only "
-               "after you add your own abuse.ch key, to see whether it is known malware.",
-        "when": "When a scan or real-time protection flags a file, and when you press 'Look up'.",
-        "sends": "The file's SHA-256 hash and your abuse.ch key. Never the file, its name or its contents.",
+               "after you add your own abuse.ch key, to see whether it is known malware. Also downloads "
+               "MalwareBazaar's list of the fingerprints of every file in its malware collection (the whole "
+               "list at most once a day, the newest additions in between), so a file from that collection "
+               "is noticed without asking anyone.",
+        "when": "When a scan or real-time protection flags a file, and when you press 'Look up'. The list: "
+                + UPDATE_WHEN[0].lower() + UPDATE_WHEN[1:],
+        "sends": "For a lookup: the file's SHA-256 hash and your abuse.ch key. For the list: only your "
+                 "abuse.ch key. Never a file, its name or its contents.",
     },
     {
         "host": "ctldl.windowsupdate.com",
@@ -100,6 +105,15 @@ ENDPOINTS = [
                "Windows Update if Microsoft trusts it (the same thing Edge does).",
         "when": "Only when a download fails because a root certificate is missing (at most once per site per run).",
         "sends": "Nothing about you or your files (Windows asks for a certificate).",
+    },
+    {
+        "host": "cdn.winget.microsoft.com, storeedgefd.dsx.mp.microsoft.com",
+        "why": "Contacted by Windows' own package tool (winget), not by TacoGuard: for the outdated-programs "
+               "check TacoGuard asks winget which installed programs have a newer version, and winget "
+               "refreshes its list of programs from Microsoft. TacoGuard never installs or updates anything.",
+        "when": "Once a day while TacoGuard runs (you can turn it off in Settings), and when you press "
+                "'Check now' under Outdated programs.",
+        "sends": "Nothing from TacoGuard. winget downloads Microsoft's program list and compares it on this PC.",
     },
     {
         "host": "current.cvd.clamav.net",
@@ -170,6 +184,19 @@ class Settings:
     tray_enabled: bool = True                 # the icon in the taskbar's notification area
     game_mode_auto: bool = True               # full-screen game / presentation -> Game mode on by itself
     self_protection: bool = True              # harden TacoGuard's own processes, watch its own files
+    # ---- Phase 5 (tacoguard/phase5.py) ---------------------------------------------
+    behavior_watch: bool = True               # report programs that behave the way malware does
+    rollback_enabled: bool = True             # safety copies of documents / pictures (ransomware rollback)
+    rollback_max_mb: int = 2048               # all safety copies together (256..65536)
+    rollback_max_file_mb: int = 25            # one file bigger than this gets no safety copy (1..512)
+    rollback_folders: list = field(default_factory=list)   # [] = Documents, Desktop, Pictures
+    malware_hashes: bool = True               # MalwareBazaar's fingerprints of known malware, kept offline
+    browser_check: bool = True                # answer the browser add-on's "is this site bad?" question
+    scheduled_scan: str = "weekly"            # "off" | "daily" | "weekly": a quick scan while TacoGuard runs
+    scheduled_scan_day: int = 6               # 0 = Monday ... 6 = Sunday (weekly only)
+    scheduled_scan_hour: int = 12             # 0..23, local time
+    usb_scan: str = "auto"                    # "off" | "ask" | "auto": a USB stick that gets plugged in
+    outdated_check: bool = True               # once a day: which installed programs have updates waiting
     # ---- derived paths -------------------------------------------------------------
     @property
     def root(self) -> Path:
@@ -231,10 +258,19 @@ class Settings:
     def secrets_dir(self) -> Path:             # Phase 4: your abuse.ch key (DPAPI-protected)
         return self.root / "secrets"
 
+    @property
+    def rollback_dir(self) -> Path:            # Phase 5: safety copies of documents and pictures
+        return self.root / "rollback"
+
+    @property
+    def hashdb_dir(self) -> Path:              # Phase 5: MalwareBazaar fingerprints (malwarebazaar.bin)
+        return self.root / "signatures" / "hashes"
+
     def ensure_dirs(self) -> None:
         for p in (self.root, self.clamav_program_dir.parent, self.clamav_db_dir, self.yara_dir,
                   self.hashset_dir, self.quarantine_dir, self.tmp_dir, self.log_dir, self.ml_dir,
-                  self.updates_dir, self.guard_dir, self.webblock_dir, self.secrets_dir):
+                  self.updates_dir, self.guard_dir, self.webblock_dir, self.secrets_dir, self.rollback_dir,
+                  self.hashdb_dir):
             p.mkdir(parents=True, exist_ok=True)
 
     # ---- load / save ---------------------------------------------------------------

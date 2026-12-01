@@ -39,6 +39,7 @@ ENGINE_NAMES = {
     "yara": "YARA rule",
     "ml": "machine-learning check",
     "lookup": "MalwareBazaar lookup",      # Phase 4: tacoguard/lookup.py, exact-file match
+    "bazaar": "MalwareBazaar list",         # Phase 5: detect/bazaar_hashes.py, the offline list (a hint)
 }
 
 
@@ -127,7 +128,8 @@ def describe_finding(f: Finding) -> str:
 
 # ---- digital signatures (the scan engine's signed-program rule uses these words) -------------
 SIGNED_PHRASE = "because the file has a valid digital signature from"
-_SHORT_ENGINE = {"clamav": "ClamAV", "yara": "YARA rule", "hash": "known-bad list", "lookup": "MalwareBazaar"}
+_SHORT_ENGINE = {"clamav": "ClamAV", "yara": "YARA rule", "hash": "known-bad list", "lookup": "MalwareBazaar",
+                 "bazaar": "MalwareBazaar"}
 
 
 def _short_finding(f: Finding) -> str:

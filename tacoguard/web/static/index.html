@@ -134,6 +134,32 @@
       <div id="prot-undone"></div>
     </div>
 
+    <div class="panel" id="prot-rollback">
+      <h2>Safety copies</h2>
+      <p class="muted">TacoGuard keeps a copy of the documents and pictures in your Documents, Desktop and Pictures folders. If a ransomware program scrambles or renames them, you put the good copies back here. Nothing is put back by itself, and a damaged file is moved aside, never deleted.</p>
+      <p class="lead"><span class="dot" id="rb-dot"></span><span id="rb-state">Loading...</span></p>
+      <p class="small warn-text" id="rb-alarm" hidden></p>
+      <div class="actions">
+        <label class="small">Look at changes from the last
+          <select id="rb-hours"><option value="24">24 hours</option><option value="72">3 days</option><option value="168">7 days</option><option value="720">30 days</option></select></label>
+        <button type="button" class="btn quiet" id="btn-rb-find">Look for damaged files</button>
+        <button type="button" class="btn link" id="btn-rb-forget" hidden>Remove all safety copies</button>
+      </div>
+      <div id="rb-found"></div>
+      <p class="muted small" id="rb-replaced" hidden></p>
+    </div>
+
+    <div class="panel" id="prot-outdated">
+      <h2>Outdated programs</h2>
+      <p class="muted">Old versions of everyday programs are a common way in for attackers. Once a day TacoGuard asks Windows' own package tool (winget) which of your programs have a newer version. It only lists them: TacoGuard never installs or updates anything itself.</p>
+      <p class="lead"><span class="dot" id="od-dot"></span><span id="od-state">Loading...</span></p>
+      <div id="od-list"></div>
+      <div class="actions">
+        <button type="button" class="btn quiet" id="btn-od-check">Check now</button>
+        <span class="muted small" id="od-how"></span>
+      </div>
+    </div>
+
     <div class="panel" id="prot-cfa">
       <h2>Controlled folder access (Windows Security)</h2>
       <p class="muted">Controlled folder access is part of Microsoft Defender: when it's on, only programs Windows trusts may change files in your Documents, Pictures, Desktop and other protected folders. It is off by default because it sometimes blocks programs you use (games, editors), and you switch it on or off in Windows Security.</p>
@@ -179,6 +205,7 @@
       <ul class="chips" id="targets"><li class="muted">Nothing picked yet.</li></ul>
       <div class="actions">
         <button type="button" class="btn primary" id="btn-start" disabled>Start scan</button>
+        <button type="button" class="btn quiet" id="btn-quick" title="Downloads, Desktop, Documents, temporary files, start-up folders and the places programs install themselves for one user.">Quick scan</button>
         <span class="muted small">Scans run at low priority so your PC stays responsive. Nothing is moved or deleted unless you click.</span>
       </div>
     </div>
@@ -377,6 +404,41 @@
             <span class="unit block">Programs without administrator rights can't end or freeze TacoGuard by accident or on purpose; an administrator still can. Quit it from the taskbar icon or from this page. TacoGuard also tells you when its own files or start-up entry are changed.</span></span></label>
         <div class="actions"><button type="submit" class="btn">Save</button>
           <span class="small" id="phase4-msg"></span></div>
+      </form>
+    </div>
+    <div class="panel" id="panel-phase5">
+      <h2>Behaviour watch, safety copies, timed scans and more</h2>
+      <form id="phase5-form" class="limits" autocomplete="off">
+        <label class="check wide"><input type="checkbox" name="behavior_watch">
+          <span>Watch how programs behave
+            <span class="unit block">Reports the tricks malware uses when it starts: a document that starts PowerShell, a hidden download-and-run, a script started from a zip file or the Downloads folder, a program removing Windows' restore copies. It only reports; it never blocks or ends a program.</span></span></label>
+        <label class="check wide"><input type="checkbox" name="rollback_enabled">
+          <span>Keep safety copies of my documents and pictures
+            <span class="unit block">Copies of the files in Documents, Desktop and Pictures (not OneDrive, which keeps its own versions), kept in TacoGuard's data folder so files a ransomware program damaged can be put back. Ordinary programs can't change or delete the copies. A copy of a file you deleted yourself is removed after 30 days.</span></span></label>
+        <label><span>Space for safety copies <span class="unit">(MB)</span></span>
+          <input type="number" name="rollback_max_mb" min="256" max="65536" step="1"></label>
+        <label><span>Largest file that gets a copy <span class="unit">(MB)</span></span>
+          <input type="number" name="rollback_max_file_mb" min="1" max="512" step="1"></label>
+        <label class="check wide"><input type="checkbox" name="malware_hashes">
+          <span>Keep MalwareBazaar's list on this PC
+            <span class="unit block">Fingerprints (SHA-256 hashes) of every file in abuse.ch's malware collection, so a file from it is noticed at once, without asking anyone. A match makes a file suspicious, not malware: the collection also holds harmless files that malware brought along. Needs your free abuse.ch key (above). The whole list is downloaded at most once a day.</span></span></label>
+        <label class="check wide"><input type="checkbox" name="browser_check">
+          <span>Answer the TacoGuard browser add-on
+            <span class="unit block">The add-on asks TacoGuard on this PC whether a website is on the phishing or malware list before you see it. Only the site's name is asked, it never leaves this PC, and it is not written down. <span id="addon-where"></span></span></span></label>
+        <label><span>Timed quick scan</span>
+          <select name="scheduled_scan"><option value="off">Off</option><option value="daily">Every day</option><option value="weekly">Every week</option></select></label>
+        <label><span>On <span class="unit">(weekly)</span></span>
+          <select name="scheduled_scan_day"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></label>
+        <label><span>At</span>
+          <select name="scheduled_scan_hour"><option value="0">00:00</option><option value="1">01:00</option><option value="2">02:00</option><option value="3">03:00</option><option value="4">04:00</option><option value="5">05:00</option><option value="6">06:00</option><option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option></select></label>
+        <p class="muted small wide" id="sched-note"></p>
+        <label><span>When a USB stick is plugged in</span>
+          <select name="usb_scan"><option value="auto">Scan it</option><option value="ask">Ask me</option><option value="off">Do nothing</option></select></label>
+        <label class="check wide"><input type="checkbox" name="outdated_check">
+          <span>Check once a day which programs have updates waiting
+            <span class="unit block">Uses Windows' own package tool (winget). TacoGuard only shows the list on the Protection tab.</span></span></label>
+        <div class="actions"><button type="submit" class="btn">Save</button>
+          <span class="small" id="phase5-msg"></span></div>
       </form>
     </div>
     <div class="panel">

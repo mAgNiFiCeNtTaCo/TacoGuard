@@ -14,6 +14,8 @@ takes the guard down.
 
 Phase 4 (contract in tacoguard/phase4.py):
 - a fifth part "web" (tacoguard/webblock/watch.py WebWatcher, settings.webblock_enabled);
+- Phase 5 (tacoguard/phase5.py): "behavior" (guard/behavior.py, settings.behavior_watch) and
+  "rollback" (guard/rollback.py safety copies, settings.rollback_enabled);
 - "Pause protection": while phase4.protection_paused(store), every part is stopped (state "off",
   "Paused until HH:MM") and started again when the time passes or protection is resumed; files
   changed meanwhile in the watched folders are then caught up;
@@ -52,7 +54,7 @@ MEMORY_LIMIT = 512 * 1024**2
 ERROR_ALREADY_EXISTS = 183
 EXIT_ALREADY_RUNNING = 3
 EXIT_RECYCLE = 75          # "start me again now": not a crash (see Guard._maybe_recycle)
-PART_NAMES = ("folders", "processes", "ransomware", "persistence", "web")
+PART_NAMES = ("folders", "processes", "ransomware", "persistence", "web", "behavior", "rollback")
 MISSING_PART_MSG = "This part is not included in this copy of TacoGuard, so it is not running."
 OFF_MSG = "Turned off in Settings."
 PAGE_RESTART_KEY = "page_restarted_at"
@@ -115,6 +117,16 @@ def _make_web(g: "Guard"):
     return WebWatcher(g.settings, g.store, g.checker)
 
 
+def _make_behavior(g: "Guard"):
+    from .behavior import BehaviorWatcher         # Phase 5 (contract: tacoguard/phase5.py)
+    return BehaviorWatcher(g.settings, g.store, g.checker)
+
+
+def _make_rollback(g: "Guard"):
+    from .rollback import SafetyCopies            # Phase 5
+    return SafetyCopies(g.settings, g.store, g.hub)
+
+
 def _list_key(value) -> tuple:
     return tuple(winpath.norm_key(str(v)) for v in (value or []))
 
@@ -127,6 +139,10 @@ PART_SPECS = {
                    lambda s: _list_key(s.canary_folders)),
     "persistence": (_make_persistence, lambda s: bool(s.persistence_watch), lambda s: ()),
     "web": (_make_web, lambda s: bool(getattr(s, "webblock_enabled", False)), lambda s: ()),
+    "behavior": (_make_behavior, lambda s: bool(getattr(s, "behavior_watch", False)), lambda s: ()),
+    "rollback": (_make_rollback, lambda s: bool(getattr(s, "rollback_enabled", False)),
+                 lambda s: _list_key(getattr(s, "rollback_folders", None))
+                 + (getattr(s, "rollback_max_mb", 0), getattr(s, "rollback_max_file_mb", 0))),
 }
 
 
@@ -355,7 +371,9 @@ class Guard:
         try:
             from ..detect import load_detectors
             fresh = load_detectors(s, self.store)
-            names = "|".join(f"{d.name}={d.version()}" for d in fresh if d.name != "clamav")
+            # a cache-neutral list (MalwareBazaar) reloads itself: only its being on or off counts
+            names = "|".join(d.name if getattr(d, "cache_neutral", False) else f"{d.name}={d.version()}"
+                             for d in fresh if d.name != "clamav")
         except (KeyboardInterrupt, SystemExit):
             raise
         except BaseException:

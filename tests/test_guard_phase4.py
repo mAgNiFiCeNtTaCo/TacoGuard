@@ -87,7 +87,7 @@ def _guard(settings, store, **kw):
 
 # ---- the "web" part ------------------------------------------------------------------------------
 def test_web_part_is_registered():
-    assert service.PART_NAMES[-1] == "web" and "web" in service.PART_SPECS
+    assert "web" in service.PART_NAMES and "web" in service.PART_SPECS
     make, enabled, key = service.PART_SPECS["web"]
     assert enabled(types.SimpleNamespace(webblock_enabled=True)) is True
     assert enabled(types.SimpleNamespace(webblock_enabled=False)) is False
@@ -121,7 +121,8 @@ def test_web_part_missing_module_is_not_a_crash(settings, store, fast, monkeypat
     g.start()
     try:
         hb = heartbeat(store)
-        assert set(hb["parts"]) == {"folders", "processes", "ransomware", "persistence", "web"}
+        assert set(hb["parts"]) == {"folders", "processes", "ransomware", "persistence", "web",
+                                    "behavior", "rollback"}
         assert hb["parts"]["web"]["state"] == "error"
         assert hb["parts"]["web"]["message"] == service.MISSING_PART_MSG
         assert hb["parts"]["folders"]["state"] == "on"

@@ -135,7 +135,8 @@ PROJECT_FOLDER_NOTE = ("This copy of TacoGuard runs from its project folder, so 
 REJECTED_MSG = ("An update was refused because it didn't pass TacoGuard's checks (its signature, its "
                 "checksum or a test run). TacoGuard kept the last good set.")
 UPDATE_COMPONENTS = (("clamav_signatures", "ClamAV signatures"), ("yara_rules", "YARA rules"),
-                     ("ml_model", "ML model"), ("web_lists", "Website lists"), ("app", "TacoGuard app"))
+                     ("ml_model", "ML model"), ("web_lists", "Website lists"),
+                     ("malware_hashes", "Malware fingerprints"), ("app", "TacoGuard app"))
 REJECTED_STATES = ("rejected",)      # "expired" (an out-of-date signed list) is calm: no banner
 OFFER_TTL_S = 60
 _VERSION_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$")
@@ -196,6 +197,8 @@ PERSISTENCE_NOT_READY = "Start-up entry actions aren't available in this copy of
 PART_LABELS = (("folders", "New and changed files"), ("processes", "Newly started programs"),
                ("ransomware", "Ransomware decoys"), ("persistence", "Start-up entries"))
 WEB_PART = ("web", "Bad websites")      # Phase 4 (webblock/watch.py), when the guard has it
+# Phase 5 parts, shown when the running guard has them
+MORE_PARTS = (WEB_PART, ("behavior", "How programs behave"), ("rollback", "Safety copies"))
 CFA_ON_NOTE = ("Controlled folder access is on, so Windows may block TacoGuard from making its decoy files "
                "in protected folders such as Documents and Pictures. If Windows Security says it blocked "
                "pythonw.exe or python.exe, you can allow it there (Ransomware protection > Allow an app "
@@ -224,6 +227,27 @@ PHASE4_SWITCHES = {
     "self_protection": "'Self-protection'",
 }
 HOSTS_EVERY_DAYS = (1, 30, "TacoGuard can offer a hosts file update every 1 to 30 days.")
+# ---- Phase 5 (contract: tacoguard/phase5.py) ----
+PHASE5_SWITCHES = {
+    "behavior_watch": "'Watch how programs behave'",
+    "rollback_enabled": "'Safety copies'",
+    "malware_hashes": "'Malware fingerprint list'",
+    "browser_check": "'Browser add-on check'",
+    "outdated_check": "'Outdated programs check'",
+}
+PHASE5_CHOICES = {
+    "scheduled_scan": (("off", "daily", "weekly"), "The timed scan must be off, daily or weekly."),
+    "usb_scan": (("off", "ask", "auto"), "The USB choice must be off, ask or auto."),
+}
+PHASE5_NUMBERS = {
+    "scheduled_scan_day": (0, 6, "The day of the timed scan must be Monday (0) to Sunday (6)."),
+    "scheduled_scan_hour": (0, 23, "The hour of the timed scan must be 0 to 23."),
+    "rollback_max_mb": (256, 65536, "Safety copies may use 256 MB to 65,536 MB."),
+    "rollback_max_file_mb": (1, 512, "The largest file that gets a safety copy must be 1 MB to 512 MB."),
+}
+EXT_CHECK_PATH = "/ext/check"
+RESTORE_MAX = 5000
+OUTDATED_POLL_S = 3600.0
 WEB_ALLOW_MAX = 500
 HOSTS_REMOVE_OFFER = ("TacoGuard's block is still in Windows' hosts file. Take it out with 'Remove "
                       "TacoGuard's block' (one administrator prompt), or it keeps blocking those sites.")
@@ -599,6 +623,12 @@ class GuardSupervisor:
 
 def _event_for_page(e: dict) -> dict:
     return _result_for_page(e)        # adds "short", "ml_score", "signature_match"
+
+
+def _needs_nothing(e: dict) -> bool:
+    """An alert that only informs: a USB drive TacoGuard is already scanning by itself."""
+    data = e.get("data") if isinstance(e.get("data"), dict) else {}
+    return e.get("kind") == "usb" and bool(data.get("job_id"))
 
 
 def _findings_reason(findings: list[dict]) -> str:
@@ -1051,6 +1081,14 @@ class App:
         self.hosts_action = {"running": False, "what": "", "message": "", "error": "", "started": 0.0,
                              "finished": 0.0, "ok": False}
         self.lists_action = {"running": False, "message": "", "error": "", "started": 0.0, "finished": 0.0}
+        # Phase 5: timed scans, USB scans, the daily outdated-programs check (started only by serve())
+        self.scheduler = None
+        self.usbwatch = None
+        self.manage_phase5 = False
+        self.outdated_running = False
+        self._phase5_stop = threading.Event()
+        self._phase5_thread: threading.Thread | None = None
+        self._damaged_cache: tuple[float, float, list] = (0.0, 0.0, [])
 
     def _make_logger(self) -> logging.Logger:
         log = logging.getLogger(f"tacoguard.web.{id(self)}")
@@ -1068,6 +1106,7 @@ class App:
 
     def close(self) -> None:
         self.stop_tray()
+        self.stop_phase5()
         try:
             self.gamemode.stop()
         except Exception:
@@ -1486,7 +1525,7 @@ class App:
         alive = bool(st.get("pid")) and time.time() - hb < GUARD_FRESH_S and _pid_exists(st.get("pid"))
         raw_parts = st.get("parts") if isinstance(st.get("parts"), dict) else {}
         parts = []
-        labels = PART_LABELS + ((WEB_PART,) if isinstance(raw_parts.get(WEB_PART[0]), dict) else ())
+        labels = PART_LABELS + tuple(mp for mp in MORE_PARTS if isinstance(raw_parts.get(mp[0]), dict))
         if alive:
             for name, label in labels:
                 p = raw_parts.get(name) if isinstance(raw_parts.get(name), dict) else {}
@@ -1519,6 +1558,10 @@ class App:
                 bits.append("start-up entries")
             if WEB_PART[0] in on:
                 bits.append("bad websites")
+            if "behavior" in on:
+                bits.append("how programs behave")
+            if "rollback" in on:
+                bits.append("safety copies")
             summary = ("Real-time protection is on: " + ", ".join(bits) + "." if bits else
                        "Real-time protection is running, but each of its parts is switched off in Settings.")
             state = "warn" if any(p["state"] == "error" for p in parts) else "on"
@@ -1568,7 +1611,7 @@ class App:
         linked = {p["event_id"] for p in paused if p["event_id"]} | \
                  {r["event_id"] for r in startup if r.get("event_id")}
         attention = self.with_lookups([_event_for_page(e) for e in self.store.list_guard_events(("new",), limit=200)
-                                       if e["id"] not in linked])
+                                       if e["id"] not in linked and not _needs_nothing(e)])
         levels = [e["level"] for e in attention] + [(p["event"] or {}).get("level") for p in paused]
         return {
             "guard": self.guard_view(), "events": events, "paused": paused, "startup": startup,
@@ -1582,7 +1625,7 @@ class App:
         """The Home card's line and the tab badge (cheap: counts only)."""
         try:
             g = self.guard_view()
-            n_new = len(self.store.list_guard_events(("new",), limit=200))
+            n_new = sum(1 for e in self.store.list_guard_events(("new",), limit=200) if not _needs_nothing(e))
             n_paused = len(self.store.list_paused(("paused",)))
             return {"state": g["state"], "summary": g["summary"], "alive": g["alive"],
                     "attention": n_new + n_paused}
@@ -1701,6 +1744,160 @@ class App:
         self.log.info("Game mode switched %s by you", "on" if on else "off")
         self.refresh_tray()
         return gm
+
+    # ---- Phase 5 -------------------------------------------------------------------------
+    def start_phase5(self) -> None:
+        """serve() only: timed quick scans, the USB watch and the daily outdated-programs check.
+        None of them is a Windows scheduled task: they run only while TacoGuard runs."""
+        from .. import schedule, usbwatch
+        self.manage_phase5 = True
+        self._phase5_stop.clear()
+        try:
+            self.scheduler = schedule.Scheduler(self.settings, self.store, log=self.log)
+            self.scheduler.start()
+            self.usbwatch = usbwatch.UsbWatcher(self.settings, self.store, log=self.log)
+            self.usbwatch.start()
+        except Exception:
+            self.log.error("starting timed / USB scans failed\n%s", traceback.format_exc())
+        self._phase5_thread = threading.Thread(target=self._outdated_loop, name="tacoguard-outdated", daemon=True)
+        self._phase5_thread.start()
+        self.sync_browser_addon()
+
+    def addon_folder(self) -> Path:
+        return self.settings.root / "browser-extension"
+
+    def sync_browser_addon(self) -> bool:
+        """Copies the browser add-on's files into the data folder, a place that stays the same
+        across TacoGuard updates (a browser loads an unpacked add-on from its folder every time)."""
+        import shutil
+        src = Path(__file__).resolve().parents[1] / "browser-extension"
+        dest = self.addon_folder()
+        try:
+            if not src.is_dir():
+                return False
+            for p in src.rglob("*"):
+                if p.is_dir() or "__pycache__" in p.parts:
+                    continue
+                target = dest / p.relative_to(src)
+                data = p.read_bytes()
+                if not target.is_file() or target.read_bytes() != data:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(data)
+            return True
+        except OSError:
+            self.log.error("copying the browser add-on failed\n%s", traceback.format_exc())
+            return False
+
+    def stop_phase5(self) -> None:
+        self._phase5_stop.set()
+        for part in (self.scheduler, self.usbwatch):
+            try:
+                if part is not None:
+                    part.stop()
+            except Exception:
+                self.log.error("stopping a timed part failed\n%s", traceback.format_exc())
+        self.scheduler = self.usbwatch = None
+
+    def _outdated_loop(self) -> None:
+        """The first look 5 minutes after start, then one every hour."""
+        if self._phase5_stop.wait(300.0):
+            return
+        while True:
+            self.outdated_due_checked()
+            if self._phase5_stop.wait(OUTDATED_POLL_S):
+                return
+
+    def outdated_due_checked(self) -> bool:
+        """One look: runs the daily check when it is due (not in Game mode)."""
+        from .. import outdated
+        try:
+            if outdated.due(self.settings, self.store) and not phase4.game_mode(self.store)["active"]:
+                self.run_outdated()
+        except Exception:
+            self.log.error("the outdated-programs check failed\n%s", traceback.format_exc())
+        finally:
+            try:
+                self.store.close()
+            except Exception:
+                pass
+        return True
+
+    def run_outdated(self) -> dict:
+        from .. import outdated
+        with self.web_lock:
+            if self.outdated_running:
+                return outdated.last(self.store) or {}
+            self.outdated_running = True
+        try:
+            return outdated.check(self.settings, self.store)
+        finally:
+            self.outdated_running = False
+
+    def start_outdated(self) -> None:
+        def run():
+            try:
+                self.run_outdated()
+            except Exception:
+                self.log.error("the outdated-programs check failed\n%s", traceback.format_exc())
+            finally:
+                try:
+                    self.store.close()
+                except Exception:
+                    pass
+        threading.Thread(target=run, name="tacoguard-outdated-now", daemon=True).start()
+
+    def schedule_view(self) -> dict:
+        from .. import schedule
+        try:
+            sched = self.scheduler or schedule.Scheduler(self.settings, self.store, log=self.log)
+            return sched.status()
+        except Exception:
+            self.log.error("schedule view failed\n%s", traceback.format_exc())
+            return {"mode": "off", "next": 0, "last_run": 0, "job_id": 0, "message": ""}
+
+    def latest_ransom_alarm(self) -> float:
+        """When the newest ransomware alert of the last 7 days was raised (0 = none)."""
+        try:
+            week = time.time() - 7 * 86400
+            return max((float(e["created"]) for e in self.store.list_guard_events(limit=500)
+                        if e["kind"] == "ransomware" and float(e["created"]) >= week), default=0.0)
+        except Exception:
+            return 0.0
+
+    def damaged_files(self, hours: float) -> list:
+        """Files with a safety copy that look damaged, cached for 20 s (it looks at every file)."""
+        from ..guard import rollback
+        now = time.time()
+        at, for_hours, found = self._damaged_cache
+        if now - at < 20 and for_hours == hours:
+            return found
+        found = rollback.damaged(self.settings, self.store, since=now - hours * 3600)
+        self._damaged_cache = (now, hours, found)
+        return found
+
+    def phase5_view(self) -> dict:
+        from .. import outdated
+        from ..guard import rollback
+        s = self.settings
+        alarm = self.latest_ransom_alarm()
+        try:
+            hashes = detect.signature_status(s).get("bazaar") or {}
+        except Exception:
+            hashes = {}
+        return {
+            "rollback": {"enabled": bool(s.rollback_enabled), "usage": rollback.usage(s, self.store),
+                         "replaced": rollback.replaced_files(s), "alarm": alarm,
+                         "max_mb": int(s.rollback_max_mb), "max_file_mb": int(s.rollback_max_file_mb)},
+            "schedule": self.schedule_view(),
+            "usb": {"mode": str(s.usb_scan)},
+            "outdated": {"enabled": bool(s.outdated_check), "running": self.outdated_running,
+                         "last": outdated.last(self.store), "command": outdated.COMMAND},
+            "behavior": {"enabled": bool(s.behavior_watch)},
+            "browser": {"enabled": bool(s.browser_check), "port": self.port,
+                        "folder": str(self.addon_folder()) if (self.addon_folder() / "manifest.json").is_file() else ""},
+            "hashes": {"enabled": bool(s.malware_hashes), "message": str(hashes.get("message") or ""),
+                       "count": int(hashes.get("count") or 0)},
+        }
 
     def start_gamemode(self) -> None:
         """serve() only: automatic Game mode looks at the screen every 10 s from now on."""
@@ -2193,6 +2390,11 @@ class App:
             "phase4_limits": {"webblock_hosts_every_days": {"min": HOSTS_EVERY_DAYS[0], "max": HOSTS_EVERY_DAYS[1]},
                               "webblock_allow": {"max": WEB_ALLOW_MAX}},
             "abusech_key": self.key_view(),
+            # Phase 5
+            **{k: bool(getattr(s, k)) for k in PHASE5_SWITCHES},
+            **{k: str(getattr(s, k)) for k in PHASE5_CHOICES},
+            **{k: int(getattr(s, k)) for k in PHASE5_NUMBERS},
+            "phase5_limits": {k: {"min": v[0], "max": v[1]} for k, v in PHASE5_NUMBERS.items()},
         }
 
     def update_settings(self, body: dict) -> dict:
@@ -2200,7 +2402,25 @@ class App:
         phase2: dict = {}
         phase3: dict = {}
         phase4_: dict = {}
+        phase5_: dict = {}
         for key, value in body.items():
+            if key in PHASE5_SWITCHES:
+                if not isinstance(value, bool):
+                    raise ApiError(400, f"{PHASE5_SWITCHES[key]} must be on or off.")
+                phase5_[key] = value
+                continue
+            if key in PHASE5_CHOICES:
+                if value not in PHASE5_CHOICES[key][0]:
+                    raise ApiError(400, PHASE5_CHOICES[key][1])
+                phase5_[key] = value
+                continue
+            if key in PHASE5_NUMBERS:
+                lo, hi, msg = PHASE5_NUMBERS[key]
+                if (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+                        or value != int(value) or not lo <= value <= hi):
+                    raise ApiError(400, msg)
+                phase5_[key] = int(value)
+                continue
             if key in PHASE4_SWITCHES:
                 if not isinstance(value, bool):
                     raise ApiError(400, f"{PHASE4_SWITCHES[key]} must be on or off.")
@@ -2272,8 +2492,9 @@ class App:
                 raise ApiError(400, f"'{key}' must be between {lo:g} and {hi:g}.")
             changes_limits[key] = kind(value)
         if (not changes_limits and priority is None and threads is None and trust_signed is None
-                and not phase2 and not phase3 and not phase4_):
+                and not phase2 and not phase3 and not phase4_ and not phase5_):
             raise ApiError(400, "Nothing to change.")
+        before5 = {k: getattr(self.settings, k) for k in phase5_}
         before = {k: getattr(self.settings, k) for k in phase3}
         before4 = {k: getattr(self.settings, k) for k in phase4_}
         # save onto what is on disk (so a --port given on the command line is not stored)
@@ -2293,8 +2514,29 @@ class App:
                 setattr(target, k, list(v) if isinstance(v, list) else v)
             for k, v in phase4_.items():
                 setattr(target, k, v)
+            for k, v in phase5_.items():
+                setattr(target, k, v)
         disk.save()
         message = "Saved. The new settings apply to the next scan."
+        changed5 = {k for k, v in phase5_.items() if before5.get(k) != v}
+        if changed5 & {"scheduled_scan", "scheduled_scan_day", "scheduled_scan_hour"}:
+            if self.scheduler is not None:
+                self.scheduler.wake()
+            message += " " + str(self.schedule_view().get("message") or "")
+        if changed5 & {"behavior_watch", "rollback_enabled", "rollback_max_mb", "rollback_max_file_mb"} \
+                and self.settings.realtime_enabled:
+            message += " Real-time protection picks up the change within a few seconds."
+        if "rollback_enabled" in changed5 and not self.settings.rollback_enabled:
+            message += (" The safety copies made so far are kept; 'Remove all safety copies' on the "
+                        "Protection tab deletes them.")
+        if "browser_check" in changed5 and not self.settings.browser_check:
+            try:
+                from ..webblock import browsercheck
+                browsercheck.forget()
+            except Exception:
+                pass
+        if "malware_hashes" in changed5 and self.settings.malware_hashes:
+            message += " The fingerprint list is downloaded at the next update check (it needs your abuse.ch key)."
         changed4 = {k for k, v in phase4_.items() if before4.get(k) != v}
         if "tray_enabled" in changed4:
             note = self.apply_tray()
@@ -3157,6 +3399,62 @@ class Api:
         return {"ok": True, "message": "Getting signatures. This can take a few minutes."}
 
     # ---- settings ----------------------------------------------------------------------------
+    # ---- Phase 5 ---------------------------------------------------------------------------
+    @route("GET", r"/api/phase5")
+    def get_phase5(self, m, q, body):
+        return self.app.phase5_view()
+
+    @route("GET", r"/api/rollback/damaged")
+    def get_rollback_damaged(self, m, q, body):
+        hours = _int(q, "hours", 24, 1, 24 * 30)
+        found = self.app.damaged_files(float(hours))
+        return {"hours": hours, "total": len(found),
+                "files": [dict(d, short=_short(d["path"])) for d in found[:RESTORE_MAX]]}
+
+    @route("POST", r"/api/rollback/restore")
+    def post_rollback_restore(self, m, q, body):
+        from ..guard import rollback
+        ids = body.get("ids")
+        if (not isinstance(ids, list) or not ids or len(ids) > RESTORE_MAX
+                or not all(isinstance(i, int) and not isinstance(i, bool) and i > 0 for i in ids)):
+            raise ApiError(400, "Pick the files to put back first.")
+        out = rollback.restore(self.settings, self.store, ids)
+        self.app._damaged_cache = (0.0, 0.0, [])
+        n, bad = out["restored"], out["failed"]
+        self.app.log.info("safety copies: %s file(s) put back, %s failed", n, len(bad))
+        message = f"Put back {n} file{'s' if n != 1 else ''} from their safety copies."
+        if n:
+            message += " Damaged files that were in the way were moved aside, not deleted."
+        if bad:
+            message += f" {len(bad)} could not be put back: {bad[0]['why']}"
+        return {"ok": not bad, "restored": n, "failed": bad[:50], "message": message}
+
+    @route("POST", r"/api/rollback/forget")
+    def post_rollback_forget(self, m, q, body):
+        from ..guard import rollback
+        if self.settings.rollback_enabled and self.settings.realtime_enabled:
+            raise ApiError(409, "Switch 'Safety copies' off in Settings first, then remove them here.")
+        n = rollback.forget_all(self.settings, self.store)
+        self.app._damaged_cache = (0.0, 0.0, [])
+        self.app.log.info("safety copies: all %s removed by you", n)
+        return {"ok": True, "removed": n, "message": f"Removed {n} safety cop{'ies' if n != 1 else 'y'}."}
+
+    @route("POST", r"/api/outdated/check")
+    def post_outdated_check(self, m, q, body):
+        if self.app.outdated_running:
+            return {"ok": True, "message": "The check is already running."}
+        self.app.start_outdated()
+        return {"ok": True, "message": "Asking Windows which programs have updates waiting. This can take a minute."}
+
+    @route("POST", r"/api/scan/quick")
+    def post_scan_quick(self, m, q, body):
+        from .. import schedule
+        targets = schedule.quick_targets(self.settings)
+        if not targets:
+            raise ApiError(400, "None of the usual places (Downloads, Desktop, Documents ...) were found on this PC.")
+        job_id = jobs.start_scan(self.settings, self.store, targets)
+        return {"ok": True, "job_id": job_id, "job": _job_for_page(self.store.get_job(job_id))}
+
     @route("GET", r"/api/settings")
     def get_settings(self, m, q, body):
         return self.app.settings_view()
@@ -3263,6 +3561,8 @@ class Handler(BaseHTTPRequestHandler):
             text = fmt % args
             if SECRET_PATH_PREFIX in text:
                 text = re.sub(r"(/api/secrets/[^\s?\"]*)\?[^\s\"]*", r"\1?(hidden)", text)
+            if EXT_CHECK_PATH in text:        # never which site the browser asked about
+                text = re.sub(r"(/ext/check)\?[^\s\"]*", r"\1?(hidden)", text)
             self.app.log.info("%s %s", self.address_string(), text)
         except Exception:
             pass
@@ -3275,6 +3575,27 @@ class Handler(BaseHTTPRequestHandler):
                 self.app.store.close()   # this thread's SQLite connection
             except Exception:
                 pass
+
+    def _ext_check(self, method: str, url) -> None:
+        """GET /ext/check?host=<name>: the browser add-on's question "is this site on a list?".
+        No page key (the add-on can't know it); instead the add-on's marker header is needed, which
+        a web page cannot send here (TacoGuard never answers a browser's permission question, and
+        never sends a CORS header). The answer is two fields and nothing else; the name asked about
+        is not logged or kept."""
+        from ..webblock import browsercheck
+        if method != "GET":
+            self.close_connection = True
+            raise ApiError(405, "That method is not allowed.")
+        h = self.headers
+        if not getattr(self.app.settings, "browser_check", False) or not browsercheck.request_allowed(
+                h.get("Origin"), h.get(browsercheck.MARKER_HEADER), h.get("Sec-Fetch-Site")):
+            raise ApiError(404, "Not found.")
+        host = (parse_qs(url.query).get("host") or [""])[0][:300]
+        out = {"blocked": False, "list": ""}
+        if host and not phase4.protection_paused(self.app.store):
+            r = browsercheck.check(self.app.settings, host)
+            out = {"blocked": bool(r.get("blocked")), "list": str(r.get("list") or "")}
+        self._send(200, json.dumps(out).encode("utf-8"), "application/json; charset=utf-8")
 
     # ---- checks ------------------------------------------------------------------------------
     def _host_ok(self) -> bool:
@@ -3356,6 +3677,9 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(403, "Wrong address. Open TacoGuard at the address it printed when it started.")
         url = urlsplit(self.path)
         path = url.path
+        if path == EXT_CHECK_PATH:
+            self._ext_check(method, url)
+            return
         if not path.startswith("/api/"):
             if method != "GET":
                 self.close_connection = True
@@ -3524,6 +3848,7 @@ def serve(settings, open_browser: bool = True, guard: bool | None = None) -> int
         app.harden()       # self-protection (settings.self_protection) before anything else starts
         app.start_guard()  # real-time protection (settings.realtime_enabled), stopped by app.close()
         app.start_gamemode()   # automatic Game mode (settings.game_mode_auto)
+        app.start_phase5()     # timed quick scans, USB scans, the daily outdated-programs check
         app.start_tray()   # the notification-area icon (settings.tray_enabled), removed by app.close()
     defender.peek()  # start reading Defender's status in the background
     print(f"TacoGuard is running at {url}")

@@ -120,12 +120,24 @@ class ProcessWatcher:
                 engines = self.settings.root / "engines"
             except Exception:
                 engines = None
-            self._own_cache, self._own_at = procctl.tacoguard_pids(engines_dir=engines), now
+            self._own_cache, self._own_at = procctl.own_pids(engines_dir=engines, fresh=fresh), now
         return self._own_cache
 
     def _resolve(self, pid: int):
         """(ProcRef, exe display path, name) of a running program, or None (ended, no access,
         Windows' own, TacoGuard's own)."""
+        # One cheap Windows call first: most new programs are Windows' own (skipped) or can't be
+        # opened by a normal account (then their file can't be named either). psutil's answers for
+        # those cost 12 ms and more each (measured 2026-11-30: the poll used 0.26% of a core).
+        try:
+            quick = procctl._exe_of(pid)
+        except Exception:
+            quick = None
+        if quick is not None:
+            if not quick or not os.path.isabs(quick):
+                return None
+            if winpath.norm_key(winpath.to_display(quick)).startswith(self._skip_dirs):
+                return None
         try:
             p = psutil.Process(pid)
             ref = procctl.ProcRef(pid, p.create_time())

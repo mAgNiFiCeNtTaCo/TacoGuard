@@ -168,7 +168,7 @@
   }
 
   // ---- Home ----------------------------------------------------------------------------------
-  const SIG_NAMES = { hash: "Known-bad file lists", yara: "YARA rules", ml: "Machine-learning model", clamav: "ClamAV signatures" };
+  const SIG_NAMES = { hash: "Known-bad file lists", bazaar: "MalwareBazaar's list", yara: "YARA rules", ml: "Machine-learning model", clamav: "ClamAV signatures" };
   const STATUS_WORDS = { queued: "Waiting to start", running: "Scanning", paused: "Paused", done: "Finished",
                          cancelled: "Stopped", failed: "Failed", interrupted: "Cut off when TacoGuard closed" };
 
@@ -244,7 +244,7 @@
   function renderSignatures(sig) {
     const ul = clear($("sig-list"));
     if (sig.error) { ul.appendChild(el("li", { class: "muted", text: sig.error })); return; }
-    for (const key of ["hash", "yara", "ml", "clamav"]) {
+    for (const key of ["hash", "bazaar", "yara", "ml", "clamav"]) {
       const s = sig[key];
       if (!s) continue;
       const bits = [];
@@ -856,6 +856,8 @@
       fillPhase2(s);
       fillPhase3(s);
       fillPhase4(s);
+      fillPhase5(s);
+      loadPhase5();
       loadWeb();
       renderSigners(s.signers || []);
       loadLearned();
@@ -977,7 +979,7 @@
     box.appendChild(ul);
   }
 
-  const ENGINE_LABELS = { clamav: "ClamAV", yara: "YARA rule", ml: "ML model", hash: "Known-bad list" };
+  const ENGINE_LABELS = { clamav: "ClamAV", yara: "YARA rule", ml: "ML model", hash: "Known-bad list", bazaar: "MalwareBazaar" };
   async function loadLearned() {
     await act(async () => {
       const d = await api("/api/learning");
@@ -1025,7 +1027,10 @@
       const p = await api("/api/protection");
       state.prot = p;
       renderProtBadge(p);
-      if (state.view === "protection") renderProtection(p);
+      if (state.view === "protection") {
+        renderProtection(p);
+        if (Date.now() - (state.p5At || 0) > 15000) loadPhase5();
+      }
     } catch (e) { /* offline banner is shown by api() */ }
     scheduleProt(state.view === "protection" && document.visibilityState === "visible" ? 3000 : 30000);
   }
@@ -1213,6 +1218,13 @@
         acts.appendChild(cardBtn("Look up", "link", () => lookUp({ event_id: e.id }, () => { state.protSig = ""; protTick(); }),
           "Asks MalwareBazaar whether it knows this exact file. Only its fingerprint (SHA-256 hash) is sent."));
       }
+    }
+    if (e.kind === "usb" && e.data && e.data.drive && !e.data.job_id) {
+      acts.appendChild(cardBtn("Scan this drive", "primary", () => act(async () => {
+        const out = await api("/api/scan", { targets: [e.data.drive] });
+        await api("/api/protection/event", { id: e.id, action: "dismiss" });
+        openJob(out.job_id);
+      })));
     }
     acts.appendChild(cardBtn("Dismiss", "link", send("dismiss"), "Takes it off this list. It stays in the history."));
     card.appendChild(acts);
@@ -1701,6 +1713,158 @@
     return removeHosts(loadWeb);
   }
   $("btn-hosts-remove").addEventListener("click", () => removeHosts(loadWeb));
+
+  // ---- Phase 5: safety copies, outdated programs, quick scan, their settings ----------------------
+  const P5_SWITCHES = ["behavior_watch", "rollback_enabled", "malware_hashes", "browser_check", "outdated_check"];
+  const P5_SELECTS = ["scheduled_scan", "scheduled_scan_day", "scheduled_scan_hour", "usb_scan"];
+  const P5_NUMBERS = ["rollback_max_mb", "rollback_max_file_mb"];
+
+  function fillPhase5(s) {
+    const f = $("phase5-form");
+    for (const k of P5_SWITCHES) if (f.elements[k]) f.elements[k].checked = !!s[k];
+    for (const k of P5_SELECTS.concat(P5_NUMBERS)) if (f.elements[k] && s[k] !== undefined) f.elements[k].value = String(s[k]);
+    syncPhase5();
+  }
+  function syncPhase5() {
+    const f = $("phase5-form"), mode = f.elements.scheduled_scan.value;
+    f.elements.scheduled_scan_day.disabled = mode !== "weekly";
+    f.elements.scheduled_scan_hour.disabled = mode === "off";
+    for (const k of P5_NUMBERS) f.elements[k].disabled = !f.elements.rollback_enabled.checked;
+  }
+  $("phase5-form").elements.scheduled_scan.addEventListener("change", syncPhase5);
+  $("phase5-form").elements.rollback_enabled.addEventListener("change", syncPhase5);
+  $("phase5-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = e.target, body = {};
+    for (const k of P5_SWITCHES) body[k] = f.elements[k].checked;
+    for (const k of ["scheduled_scan", "usb_scan"]) body[k] = f.elements[k].value;
+    for (const k of ["scheduled_scan_day", "scheduled_scan_hour"].concat(P5_NUMBERS)) {
+      if (f.elements[k].value !== "") body[k] = Number(f.elements[k].value);
+    }
+    act(async () => {
+      const out = await api("/api/settings", body);
+      $("phase5-msg").textContent = out.message;
+      fillPhase5(out.settings);
+      loadPhase5();
+      tick();
+    });
+  });
+
+  async function loadPhase5() {
+    state.p5At = Date.now();
+    try {
+      const v = await api("/api/phase5");
+      state.p5 = v;
+      renderPhase5(v);
+    } catch (e) { /* offline banner is shown by api() */ }
+  }
+
+  function renderPhase5(v) {
+    const rb = v.rollback || {}, u = rb.usage || {};
+    $("rb-dot").className = "dot " + (rb.enabled ? "ok" : "none");
+    $("rb-state").textContent = rb.enabled
+      ? (u.files ? plural(u.files, "file has", "files have") + " a safety copy (" + fmtBytes(u.bytes) + " of " + fmtBytes(u.cap_bytes) + " used)."
+                 : "Safety copies are on. The first copies are being made.")
+      : "Safety copies are switched off (Settings)." + (u.copies ? " " + plural(u.copies, "copy is", "copies are") + " still kept." : "");
+    $("rb-alarm").hidden = !rb.alarm;
+    if (rb.alarm) $("rb-alarm").textContent = "A ransomware alert was raised on " + fmtTime(rb.alarm) + ". Use 'Look for damaged files' to see what can be put back.";
+    $("btn-rb-forget").hidden = rb.enabled || !u.copies;
+    const rp = rb.replaced || {};
+    $("rb-replaced").hidden = !rp.files;
+    if (rp.files) $("rb-replaced").textContent = plural(rp.files, "damaged file") + " that a put-back moved aside (" + fmtBytes(rp.bytes) + ") " + (rp.files === 1 ? "is" : "are") + " kept in " + rp.folder + ". Delete them there when you no longer need them.";
+
+    const od = v.outdated || {}, last = od.last;
+    const list = clear($("od-list"));
+    $("btn-od-check").disabled = !!od.running;
+    $("od-how").textContent = "";
+    if (od.running) {
+      $("od-dot").className = "dot none";
+      $("od-state").textContent = "Asking Windows which programs have updates waiting...";
+      setTimeout(loadPhase5, 4000);
+    } else if (!last) {
+      $("od-dot").className = "dot none";
+      $("od-state").textContent = od.enabled ? "Not checked yet. The first check runs a few minutes after TacoGuard starts." : "The daily check is switched off (Settings). You can still check by hand.";
+    } else if (last.state !== "ok") {
+      $("od-dot").className = "dot none";
+      $("od-state").textContent = last.message || "The check could not be done.";
+    } else {
+      const progs = last.programs || [], risky = progs.filter((p) => p.often_attacked).length;
+      $("od-dot").className = "dot " + (risky ? "warn" : "ok");
+      $("od-state").textContent = (progs.length ? plural(progs.length, "program has", "programs have") + " an update waiting" +
+        (risky ? ", " + risky + " of them the kind attackers go for (shown first)." : ".") : "Every program Windows knows about is up to date.") +
+        " Checked " + fmtTime(last.checked) + ".";
+      if (progs.length) {
+        const ul = el("ul", { class: "history" });
+        for (const p of progs.slice().sort((a, b) => (b.often_attacked ? 1 : 0) - (a.often_attacked ? 1 : 0)).slice(0, 100)) {
+          ul.appendChild(el("li", {}, el("div", {},
+            p.often_attacked ? el("span", { class: "nc-kind lvl-warning", text: "Update soon" }) : null, p.often_attacked ? " " : null,
+            el("strong", { text: p.name }),
+            el("span", { class: "muted small block", text: "You have " + p.have + ", the newest is " + p.latest + (p.kind ? " (" + p.kind + ")" : "") + "." }))));
+        }
+        list.appendChild(ul);
+        $("od-how").textContent = "To update: use each program's own updater, or run \"" + (od.command || "winget upgrade --all") + "\" in Windows Terminal.";
+      }
+    }
+    const f = $("phase5-form");
+    $("sched-note").textContent = (v.schedule && v.schedule.message) || "";
+    const br = v.browser || {};
+    $("addon-where").textContent = br.folder ? "The add-on's files are in " + br.folder + " (read README.md there for the 4 install steps)." : "";
+    if (!f) return;
+  }
+
+  $("btn-rb-find").addEventListener("click", () => act(async () => {
+    const hours = Number($("rb-hours").value) || 24;
+    const box = clear($("rb-found"));
+    box.appendChild(el("p", { class: "muted small", text: "Looking..." }));
+    const out = await api("/api/rollback/damaged?hours=" + hours);
+    clear(box);
+    if (!out.files.length) {
+      box.appendChild(el("p", { class: "muted", text: "No damaged files found among the files that have a safety copy." }));
+      return;
+    }
+    box.appendChild(el("p", { text: plural(out.total, "file looks", "files look") + " damaged and can be put back:" }));
+    const ul = el("ul", { class: "history" });
+    for (const d of out.files) {
+      ul.appendChild(el("li", {}, el("label", { class: "check" },
+        el("input", { type: "checkbox", checked: true, "data-copy": d.copy_id }),
+        el("span", {}, el("strong", { text: d.short || d.path }),
+          el("span", { class: "muted small block", text: d.why + " Safety copy from " + fmtTime(d.saved) + ", " + fmtBytes(d.size) + "." })))));
+    }
+    box.appendChild(ul);
+    box.appendChild(el("div", { class: "actions" }, cardBtn("Put back the selected files", "primary", () => act(async () => {
+      const ids = Array.from(box.querySelectorAll("input[data-copy]")).filter((i) => i.checked).map((i) => Number(i.getAttribute("data-copy")));
+      if (!ids.length) { toast("Tick the files to put back first.", "warn"); return; }
+      const res = await confirmBox({ title: "Put back " + plural(ids.length, "file") + "?",
+        text: ["Each file is replaced by its safety copy. The damaged version is moved into TacoGuard's data folder, not deleted, so nothing is lost if a file was fine after all.",
+          "If a ransomware alert is still open, deal with the paused program first (End it), or it may damage the files again."],
+        ok: "Put back" });
+      if (!res.ok) return;
+      const done = await api("/api/rollback/restore", { ids: ids });
+      toast(done.message, done.ok ? "" : "warn");
+      clear(box);
+      loadPhase5();
+    }))));
+  }));
+  $("btn-rb-forget").addEventListener("click", () => act(async () => {
+    const res = await confirmBox({ title: "Remove all safety copies?",
+      text: ["Every copy TacoGuard made of your documents and pictures is deleted from its data folder. Your own files are not touched.",
+        "After this, damaged files can't be put back until safety copies are switched on again."],
+      ok: "Remove them", danger: true });
+    if (!res.ok) return;
+    const out = await api("/api/rollback/forget", {});
+    toast(out.message);
+    loadPhase5();
+  }));
+  $("btn-od-check").addEventListener("click", () => act(async () => {
+    const out = await api("/api/outdated/check", {});
+    toast(out.message);
+    setTimeout(loadPhase5, 800);
+  }));
+  $("btn-quick").addEventListener("click", () => act(async () => {
+    const out = await api("/api/scan/quick", {});
+    toast("Quick scan started.");
+    openJob(out.job_id);
+  }));
 
   // ---- start -----------------------------------------------------------------------------------
   showView(location.hash.slice(1) || "home");

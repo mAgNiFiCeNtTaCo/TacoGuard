@@ -23,7 +23,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from ctypes import wintypes
 
-from .. import archives, learning, signing, winpath
+from .. import archives, detect, learning, signing, winpath
 from ..archives import ArchiveNote
 from ..config import clamav_thread_count
 from ..detect import clamav as clamav_names
@@ -46,7 +46,8 @@ NO_SIGNATURES_MSG = ("Nothing was checked: no signatures are installed yet. Pres
 NO_CHECKS_MSG = "Nothing was checked: none of the checks could start."
 
 DETECTOR_LABELS = {"hash": "Known-bad file list", "yara": "YARA rules", "clamav": "ClamAV",
-                   "ml": "The machine-learning check", "lookup": "The MalwareBazaar lookup"}
+                   "ml": "The machine-learning check", "lookup": "The MalwareBazaar lookup",
+                   "bazaar": "The known-malware fingerprint list"}
 
 GAME_MODE_WAIT_MSG = "Waiting: Game mode is on. The scan carries on when it ends."
 GAME_MODE_POLL_S = 5.0        # while waiting: how often Game mode is looked at
@@ -279,6 +280,9 @@ def add_lookup(r: FileResult, settings, store, item: ScanItem | None = None) -> 
         signed = _validly_signed(item)
     f = lookup.finding_for(info, signed=signed)
     if f is not None:
+        # the offline list's "MalwareBazaar has a copy" about this same file says less than the
+        # lookup's answer (which knows the malware's name): one fact must not count as two engines
+        r.findings = [x for x in r.findings if not (x.engine == "bazaar" and not x.member)]
         r.findings.append(f)
     elif lookup.NOT_FOUND_NOTE not in r.notes:
         r.notes.append(lookup.NOT_FOUND_NOTE)
@@ -335,6 +339,8 @@ def _start_file(entry, detectors, trust, settings, store, sig_version, throttle,
 
     cache_key = winpath.norm_key(entry.display)
     cached = store.cache_get(cache_key, st.st_size, st.st_mtime_ns, sig_version)
+    if cached and detect.in_fast_lists(detectors, cached):
+        cached = None           # found clean earlier, but its fingerprint is on a list now: check it again
     if cached:
         r.sha256 = cached
         reason = trust.hash_reason(cached)
@@ -525,7 +531,7 @@ def scan_job(settings, store, job_id: int, detectors) -> None:
             store.update_job(job_id, status="failed", finished=time.time(), current="",
                              message=message.strip())
             return
-        sig_version = "|".join(d.version() for d in opened)
+        sig_version = detect.cache_version(opened)
         store.update_job(job_id, sig_version=sig_version)
         progress = _Progress(store, job_id, counts, extra)
         progress.checkpoint = job["checkpoint"]
