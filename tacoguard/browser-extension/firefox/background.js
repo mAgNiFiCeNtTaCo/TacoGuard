@@ -2,8 +2,8 @@
 //
 // On each top-level http/https navigation it asks the TacoGuard program on this PC
 // (127.0.0.1, the port from the options, 8799 unless changed) whether the HOST NAME is on a
-// list. Listed: the tab is sent to this add-on's own warning page. No answer within 300 ms, or
-// any error: the page loads as usual.
+// list. Listed: the tab is sent to this add-on's own warning page. The page is never held back
+// while the add-on asks; no answer within 2 seconds, or any error: nothing happens.
 //
 // It talks to 127.0.0.1 only, sends the host name only, and writes nothing about your browsing
 // to disk. The answers it remembers (5 minutes, at most 500) live in this script's memory; the
@@ -14,10 +14,13 @@
 const api = globalThis.browser ?? globalThis.chrome;
 
 const DEFAULT_PORT = 8799;
-const TIMEOUT_MS = 300;
+// 2 seconds, the same as the options page's test: the page is never held back while this script
+// asks, so a short wait would only throw answers away.
+const TIMEOUT_MS = 2000;
 const ANSWER_KEEP_MS = 5 * 60 * 1000;
 const ANSWER_MAX = 500;
-const QUIET_AFTER_FAIL_MS = 15 * 1000; // TacoGuard did not answer: don't ask again for a moment
+const QUIET_AFTER_FAIL_MS = 15 * 1000; // TacoGuard is not there: don't ask again for a moment
+const QUIET_AFTER_SLOW_MS = 2 * 1000; // it was only slow: try again soon
 const BLOCKED_PAGE = api.runtime.getURL("blocked.html");
 const LISTS = new Set(["phishing", "malware"]);
 
@@ -28,6 +31,8 @@ const committed = new Map(); // tabId -> the address the tab's main frame last s
 let port = null; // read from storage when first needed
 let allows = null; // {tabId: host}, a copy of session storage
 let quietUntil = 0;
+// Counts for the options page's "Test the connection" (no site names, memory only).
+const seen = { since: Date.now(), opens: 0, asked: 0, answered: 0, failed: 0, problem: "" };
 
 function hostOf(url) {
   try {
@@ -79,21 +84,27 @@ function remember(host, answer) {
   }
 }
 
-async function fetchAnswer(host) {
+// The one place this add-on uses the network: TacoGuard on this PC, about a host name.
+async function send(host, signal) {
   const usePort = await getPort();
   const url = `http://127.0.0.1:${usePort}/ext/check?host=${encodeURIComponent(host)}`;
+  return fetch(url, {
+    method: "GET",
+    headers: { "X-TacoGuard-Ext": "1" },
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+    signal,
+  });
+}
+
+async function fetchAnswer(host) {
+  seen.asked += 1;
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
   try {
-    const resp = await fetch(url, {
-      method: "GET",
-      headers: { "X-TacoGuard-Ext": "1" },
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "error",
-      referrerPolicy: "no-referrer",
-      signal: stop.signal,
-    });
+    const resp = await send(host, stop.signal);
     if (!resp.ok) throw new Error("no answer");
     const data = await resp.json();
     const answer = {
@@ -101,9 +112,12 @@ async function fetchAnswer(host) {
       list: LISTS.has(data.list) ? data.list : "",
     };
     remember(host, answer);
+    seen.answered += 1;
     return answer;
-  } catch {
-    quietUntil = Date.now() + QUIET_AFTER_FAIL_MS;
+  } catch (e) {
+    seen.failed += 1;
+    seen.problem = stop.signal.aborted ? "no answer within 2 seconds" : `${e && e.name}: ${e && e.message}`;
+    quietUntil = Date.now() + (stop.signal.aborted ? QUIET_AFTER_SLOW_MS : QUIET_AFTER_FAIL_MS);
     return null; // TacoGuard is not running, slow, or switched off: let the page load
   } finally {
     clearTimeout(timer);
@@ -166,6 +180,7 @@ async function dropAllowed(tabId, unlessHost) {
 
 async function look(details, hasCommitted) {
   if (details.frameId !== 0 || details.tabId < 0) return; // the tab's own page only, no frames
+  seen.opens += 1;
   if (details.documentLifecycle && details.documentLifecycle !== "active") {
     // A page the browser loads ahead of time, out of sight. Ask now so the answer is ready,
     // but leave the tab alone: it is still showing something else.
@@ -218,7 +233,27 @@ api.tabs.onRemoved.addListener((tabId) => {
 
 // The warning page's "Open it anyway (this time)" button. Only this add-on's own warning page,
 // shown in a tab, may ask; the address must be a web address of the site the warning was about.
+// The options page's test: this background part asks TacoGuard itself and reports its counts.
+async function selfTest() {
+  const out = { ...seen, awake: Math.round((Date.now() - seen.since) / 1000), test: "" };
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
+  try {
+    const resp = await send("connection-test.invalid", stop.signal);
+    out.test = resp.ok ? "ok" : `TacoGuard answered ${resp.status}`;
+  } catch (e) {
+    out.test = stop.signal.aborted ? "no answer within 2 seconds" : `${e && e.name}: ${e && e.message}`;
+  } finally {
+    clearTimeout(timer);
+  }
+  return out;
+}
+
 api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === "selftest" && sender.id === api.runtime.id) {
+    selfTest().then(sendResponse, () => sendResponse(null));
+    return true;
+  }
   if (!msg || msg.type !== "allow") return false;
   const fromWarning =
     sender.id === api.runtime.id &&

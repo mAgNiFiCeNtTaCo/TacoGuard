@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "TacoGuard website check",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Asks TacoGuard on this PC whether a website is on its phishing or malware-site lists, and warns you before you use it.",
   "icons": {
     "256": "icon.png"
   },
   "background": {
+    "service_worker": "background.js",
     "scripts": [
       "background.js"
     ]

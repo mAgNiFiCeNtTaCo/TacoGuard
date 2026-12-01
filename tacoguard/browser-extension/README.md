@@ -1,6 +1,6 @@
 # TacoGuard website check (browser add-on)
 
-A small add-on for Chrome, Edge, Brave and Firefox. Each time you open a website, it asks the
+A small add-on for Chrome, Edge, Brave, Opera (and Opera GX) and Firefox. Each time you open a website, it asks the
 TacoGuard program on your own PC: "is this site on your phishing or malware-site list?" If it is,
 you get a warning page instead of the site, with two buttons: **Go back** and **Open it anyway
 (this time)**.
@@ -25,15 +25,17 @@ sites) without that cost.
 - No tracking, no statistics, and no code loaded from the internet. All of it is in this folder
   and you can read it.
 
-## Install in Chrome, Edge or Brave
+## Install in Chrome, Edge, Brave or Opera
 
 The add-on is not in a web store yet, so you load it from this folder.
 
 1. Open the add-ons page: type `chrome://extensions` in the address bar (Edge: `edge://extensions`,
-   Brave: `brave://extensions`) and press Enter.
-2. Switch on **Developer mode** (top right in Chrome and Brave, left side in Edge).
-3. Click **Load unpacked** and pick this `browser-extension` folder (the one with `manifest.json`
-   in it).
+   Brave: `brave://extensions`, Opera and Opera GX: `opera://extensions`) and press Enter.
+2. Switch on **Developer mode** (top right in Chrome, Brave and Opera, left side in Edge).
+3. Click **Load unpacked** and pick this `browser-extension` folder itself (the one with
+   `manifest.json` and `background.js` in it). Do NOT go into the `firefox` folder inside it: that
+   copy is for Firefox. (Loaded by mistake it still works, but the browser lists an error about
+   'background.scripts'.)
 4. "TacoGuard website check" now shows in the list. Leave the folder where it is: the browser reads
    the add-on from there each time it starts.
 
@@ -95,7 +97,7 @@ Left out on purpose:
   downloads started by a page.
 - **Pages the browser loads ahead of time** (while you type an address, for instance) are checked
   when they are shown, which can be a moment later than usual.
-- **TacoGuard must be running.** If it is closed, slow to answer (over 0.3 seconds), switched off
+- **TacoGuard must be running.** If it is closed, slow to answer (over 2 seconds), switched off
   in its settings, or protection is paused, websites open as usual and the add-on stays quiet.
 - **Lists are never complete.** A brand-new scam site may not be listed yet. Keep your browser's
   own protection (Safe Browsing, SmartScreen) switched on: this add-on works next to it, not

@@ -90,7 +90,7 @@ functions unless the contract says so, no new third-party library, Windows 11 on
     tacoguard/browser-extension/ (copied to <data folder>/browser-extension at start)  a Manifest V3 add-on for Chrome / Edge / Brave (and a Firefox manifest): on each
         top-level navigation it asks the local TacoGuard (http://127.0.0.1:8799) about the HOST NAME only;
         blocked -> its own warning page (which list, "Go back" and "Open it anyway (this time)").
-        TacoGuard not running or slow (300 ms) -> the page loads normally. No remote code, no other
+        TacoGuard not running or slow (2 s) -> nothing happens (the page is never held back). No remote code, no other
         network use, no history kept. README with install steps in plain words.
 
 == Timed scans, tacoguard/schedule.py (page process) ==

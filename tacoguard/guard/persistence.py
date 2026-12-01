@@ -1322,6 +1322,19 @@ class PersistenceWatcher:
             level = "info"
         if risky and level == "info":
             level = "warning"
+        # Recorded without asking (2026-12-01: 11 such entries were waiting on the user's PC, and
+        # Windows re-creates some of them under a new name at every sign-in): Windows' own signed
+        # parts, and a validly signed driver that only moved to its next version folder. An entry
+        # that came BACK after the user turned it off always asks.
+        auto = ""
+        clean = result is None or (result.status == SCANNED and result.level not in (MALWARE, SUSPICIOUS))
+        if how != "back" and not risky and clean and sig and sig.valid:
+            if level == "info":
+                auto = "TacoGuard recorded this by itself: it is Windows' own, signed by Microsoft."
+            elif how == "changed" and row and _same_driver(row.get("target") or "", target):
+                level = "info"
+                auto = ("TacoGuard recorded this by itself: it is the same signed driver program in its "
+                        "next version folder (a driver update).")
         name = e["name"]
         runs = target or e["command"][:120]
         title = {"new": f"New start-up entry: '{name}' runs {runs}",
@@ -1335,6 +1348,10 @@ class PersistenceWatcher:
             sha256=getattr(result, "sha256", "") or "",
             findings=[f.to_dict() for f in getattr(result, "findings", [])] if result else [],
             data={"key": e["key"]})
+        if auto:
+            self.store.set_guard_event(eid, state="resolved", action="auto_kept", message=f"{message} {auto}")
+            self.store.put_persistence(e["key"], **fields, target=target, state="kept", event_id=eid, **more)
+            return eid
         self.store.put_persistence(e["key"], **fields, target=target, state="new", event_id=eid, **more)
         return eid
 
@@ -1795,6 +1812,22 @@ def _tacoguards_own(e: dict) -> bool:
         return e.get("name") == autostart.VALUE_NAME and e.get("command") == autostart.command_for(install_root())
     except Exception:
         return False
+
+
+_DRIVER_FOLDER = re.compile(r"^(.*\\DriverStore\\FileRepository\\[^\\]+?)_[0-9a-f]{8,}(\\.+)$", re.I)
+
+
+def _same_driver(old_target: str, new_target: str) -> bool:
+    """True when both are the same file of the same driver package in Windows' driver store and
+    only the package's version folder differs (<driver>.inf_amd64_<id>\\...: a driver update)."""
+    try:
+        a = _DRIVER_FOLDER.match(winpath.norm_key(old_target or ""))
+        b = _DRIVER_FOLDER.match(winpath.norm_key(new_target or ""))
+    except Exception:
+        return False
+    if not a or not b or a.group(0) == b.group(0):
+        return False
+    return a.group(1) == b.group(1) and a.group(2) == b.group(2) and winpath.is_under(new_target, _sysroot())
 
 
 def _windows_own(target: str, signer: str) -> bool:

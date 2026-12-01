@@ -1049,7 +1049,7 @@
   const GUARD_DOTS = { on: "ok", warn: "warn", error: "warn", starting: "none", off: "none", unavailable: "none" };
   const PART_WORDS = { on: "On", off: "Off (Settings)", starting: "Starting...", error: "Not working" };
   const LEVEL_WORDS = { malware: "Malware", suspicious: "Suspicious", warning: "Needs a look", info: "Note" };
-  const ACTION_WORDS = { resumed: "You let it run again", ended: "You ended it", quarantined: "Quarantined",
+  const ACTION_WORDS = { auto_kept: "Recorded by TacoGuard (nothing for you to do)", resumed: "You let it run again", ended: "You ended it", quarantined: "Quarantined",
                          trusted: "You trusted it", kept: "You kept it", undone: "You undid it",
                          restored: "You put it back", dismissed: "Dismissed" };
 

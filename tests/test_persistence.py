@@ -696,6 +696,34 @@ def test_bare_windows_tool_stays_info(settings, store, roots, reg_base):
     assert ev["level"] == "info"
 
 
+# ---- recorded without asking (2026-12-01) -----------------------------------------------------------
+def test_windows_own_entry_is_recorded_without_asking(settings, store, roots, reg_base):
+    ev = _new_entry(settings, store, roots, reg_base, "Console", f'"{CMD}"')
+    assert ev["state"] == "resolved" and ev["action"] == "auto_kept"
+    assert "recorded this by itself" in ev["message"]
+    assert store.get_persistence("run:HKCU:Console")["state"] == "kept"
+    assert store.list_persistence(("new",)) == []                  # nothing waits for the user
+
+
+def test_anything_else_still_waits_for_the_user(settings, store, roots, reg_base):
+    ev = _new_entry(settings, store, roots, reg_base, "Helper",
+                    f'"{POWERSHELL}" -NoProfile -File C:\\nowhere\\helper.ps1')
+    assert ev["state"] == "new" and not ev["action"]
+    assert store.get_persistence("run:HKCU:Helper")["state"] == "new"
+
+
+def test_same_driver_only_when_just_the_version_folder_differs():
+    store_dir = os.path.join(SYS, "System32", "DriverStore", "FileRepository")
+    old = os.path.join(store_dir, "example.inf_amd64_0123456789abcdef", "Tools", "Example.Container.exe")
+    new = os.path.join(store_dir, "example.inf_amd64_fedcba9876543210", "Tools", "Example.Container.exe")
+    assert P._same_driver(old, new)
+    assert not P._same_driver(old, old)
+    assert not P._same_driver(old, new.replace("Example.Container", "other"))
+    assert not P._same_driver(old.replace("example.inf", "another.inf"), new)
+    assert not P._same_driver(old.replace(SYS, r"D:\Somewhere"), new.replace(SYS, r"D:\Somewhere"))
+    assert not P._same_driver("", new) and not P._same_driver(old, "")
+
+
 @pytest.mark.parametrize("command,words", [
     (f'"{POWERSHELL}" -w hidden -enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQA',
      "runs a hidden (encoded) command and runs in a hidden window"),

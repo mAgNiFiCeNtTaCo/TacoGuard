@@ -318,7 +318,7 @@ def test_manifest_permissions_are_exactly_these():
 def test_firefox_manifest_asks_for_the_same_and_shares_the_files():
     chrome, fox = _manifest(EXT / "manifest.json"), _manifest(EXT / "firefox" / "manifest.json")
     assert fox["manifest_version"] == 3
-    assert fox["background"] == {"scripts": ["background.js"]}
+    assert fox["background"] == {"service_worker": "background.js", "scripts": ["background.js"]}   # both: a Chromium browser given this copy by mistake still works
     assert fox["browser_specific_settings"]["gecko"]["id"]
     assert fox["browser_specific_settings"]["gecko"]["data_collection_permissions"] == {"required": ["none"]}
     for key in ("name", "version", "description", "icons", "permissions", "host_permissions",
@@ -367,7 +367,7 @@ def test_fetch_goes_only_to_the_check_address():
         assert 'credentials: "omit"' in text and 'redirect: "error"' in text
     assert "fetch(" not in (EXT / "blocked.js").read_text(encoding="utf-8")
     bg = (EXT / "background.js").read_text(encoding="utf-8")
-    assert "TIMEOUT_MS = 300" in bg and "DEFAULT_PORT = 8799" in bg
+    assert "TIMEOUT_MS = 2000" in bg and "DEFAULT_PORT = 8799" in bg
     assert "storage.session" in bg and "storage.sync" not in bg
     # only the port is ever written to lasting storage
     for name in ("background.js", "options.js", "blocked.js"):

@@ -35,6 +35,22 @@ document.getElementById("save").addEventListener("click", async () => {
   }
 });
 
+// What the background part (the one that checks each page you open) says about itself.
+async function backgroundReport() {
+  let r = null;
+  try {
+    r = await api.runtime.sendMessage({ type: "selftest" });
+  } catch (e) {
+    return "But the add-on's background part did not answer (" + (e && e.message) + "): reload the add-on.";
+  }
+  if (!r) return "But the add-on's background part did not answer: reload the add-on.";
+  const counts = "Pages opened since it woke up " + r.awake + " s ago: " + r.opens + "; questions sent: " +
+    r.asked + ", answered: " + r.answered + ", failed: " + r.failed +
+    (r.problem ? " (last problem: " + r.problem + ")" : "") + ".";
+  if (r.test === "ok") return "The background part reaches TacoGuard too. " + counts;
+  return "But the background part, which checks each page, does NOT reach it: " + r.test + ". " + counts;
+}
+
 // Asks about a made-up name that can never be a real site, to see whether TacoGuard answers.
 document.getElementById("test").addEventListener("click", async () => {
   const port = validPort(field.value);
@@ -57,7 +73,7 @@ document.getElementById("test").addEventListener("click", async () => {
     if (!resp.ok) throw new Error("refused");
     const data = await resp.json();
     if (typeof data.blocked !== "boolean") throw new Error("odd answer");
-    status.textContent = "TacoGuard answered on port " + port + ". The website check is working.";
+    status.textContent = "TacoGuard answered on port " + port + ". " + (await backgroundReport());
   } catch {
     status.textContent =
       "No answer on port " + port + ". Is TacoGuard running, and is the browser add-on's check " +
